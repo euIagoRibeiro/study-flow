@@ -126,7 +126,7 @@ try {
     const total = h4.nextElementSibling?.firstChild?.textContent ?? null
     const label = h4.nextElementSibling?.querySelector('span')?.textContent.trim() ?? null
     const sessions = [...a.querySelectorAll('li > div')].filter((d) => /\d\d:\d\d–\d\d:\d\d/.test(d.textContent))
-      .map((d) => d.querySelector('span').textContent.split(' · ')[1])
+      .map((d) => d.querySelector('span').textContent.split(' · ')[2])
     const h3 = a.closest('section').querySelector('h3')
     return [h4.textContent.trim(), { total, label, sessions, day: h3.querySelectorAll('span')[1]?.textContent ?? null, dayLabel: h3.querySelector('span').textContent }]
   })))

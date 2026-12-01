@@ -10,6 +10,7 @@ import {
 import { frequencyLabels } from '../frequency'
 import { describeValue, sortValues } from '../measures'
 import { phaseLabels } from '../phases'
+import { notesSummary, numberSessions, sortSessions } from '../sessionNotes'
 import { cardClass, chipClass, tagChipClass, textButtonClass } from '../styles'
 import { indexTags, leafTags, tagLineage } from '../tags'
 import type {
@@ -148,9 +149,11 @@ function ExecutionHistory(props: {
   const now = new Date()
   const groups: { key: string; label: string; items: Item[] }[] = []
   for (const execution of sorted) {
-    const entries = props.timeEntries
-      .filter((entry) => entry.taskExecutionId === execution.id)
-      .sort((a, b) => (a.startedAt > b.startedAt ? 1 : -1))
+    const entries = sortSessions(
+      props.timeEntries.filter(
+        (entry) => entry.taskExecutionId === execution.id,
+      ),
+    )
     // Soma dos segundos que cada sessão mostra: o total fecha com elas
     const totalSeconds = entries.reduce(
       (sum, entry) => sum + sessionSeconds(entryMs(entry, execution)),
@@ -178,6 +181,8 @@ function ExecutionHistory(props: {
     const workout = execution.workout
     const leaves = leafTags(execution, tagsById)
     const estimate = entries.find((entry) => entry.estimated)
+    const sessionNumbers = numberSessions(entries)
+    const summary = notesSummary(entries)
     const recordedMeasure = props.measures.find(
       (measure) => measure.id === execution.measure?.measureId,
     )
@@ -214,6 +219,15 @@ function ExecutionHistory(props: {
         {execution.description && (
           <p className="font-texto text-conteudo break-words whitespace-pre-wrap">
             {execution.description}
+          </p>
+        )}
+        {/* Calculada na hora, fora da descrição: não é texto que a pessoa escreveu */}
+        {summary && (
+          <p
+            data-note-summary=""
+            className="font-dados text-meta text-tinta-suave"
+          >
+            {summary}
           </p>
         )}
         {/* Lista própria, antes das tags (a ordem do formulário); só mostra */}
@@ -388,10 +402,23 @@ function ExecutionHistory(props: {
               return (
                 <li key={entry.id}>
                   <div className="flex items-center justify-between gap-1 font-dados text-meta text-tinta-suave tabular-nums">
-                    <span className="min-w-0">
-                      {start}–{end} ·{' '}
-                      {formatSeconds(sessionSeconds(entryMs(entry, execution)))}
-                      {entry.estimated && ' · estimada'}
+                    {/* A linha só quebra entre os trechos, nunca dentro. O py-1
+                        separa uma sessão da outra quando o texto passa dos botões */}
+                    <span className="min-w-0 py-1">
+                      <span className="whitespace-nowrap">
+                        {entry.estimated
+                          ? 'Estimada'
+                          : `Sessão ${sessionNumbers.get(entry.id)}`}{' '}
+                        ·
+                      </span>{' '}
+                      <span className="whitespace-nowrap">
+                        {start}–{end} ·
+                      </span>{' '}
+                      <span className="whitespace-nowrap">
+                        {formatSeconds(
+                          sessionSeconds(entryMs(entry, execution)),
+                        )}
+                      </span>
                     </span>
                     {/* Estimada: sem lápis nem lixeira, ajusta-se pelo registro (a âncora) */}
                     {!entry.estimated && (
@@ -445,6 +472,17 @@ function ExecutionHistory(props: {
                         pencils.current.get(`sessao:${entry.id}`)?.focus()
                       }}
                     />
+                  )}
+                  {/* A partir de sm a linha é uma só, no meio dos 44px dos botões:
+                      o texto sobe pra perto dela e para antes deles, sem cobrir
+                      o toque. Com erro ou lápis aberto, não sobe */}
+                  {entry.note && (
+                    <p
+                      data-session-note=""
+                      className={`pb-2 font-texto text-conteudo wrap-anywhere whitespace-pre-wrap sm:mr-21 ${editingEntry || entryErrors[entry.id] ? '' : 'sm:-mt-2'}`}
+                    >
+                      {entry.note}
+                    </p>
                   )}
                 </li>
               )

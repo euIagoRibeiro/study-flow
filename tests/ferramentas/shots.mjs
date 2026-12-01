@@ -176,5 +176,20 @@ for (const [name, path] of pages) {
     await page.screenshot({ path: join(out, `${name}-${width}.png`), fullPage: true })
   }
 }
+// Sessões abertas nos 10 primeiros cartões do Histórico (a página inteira ficaria alta demais)
+for (const width of [320, 375, 768, 1280]) {
+  await page.setViewport({ width, height: 800 })
+  await page.goto(`${APP}/historico`, { waitUntil: 'networkidle0' })
+  const bottom = await page.evaluate(() => {
+    const cards = [...document.querySelectorAll('main article')].slice(0, 10)
+    for (const card of cards) [...card.querySelectorAll('button[aria-expanded]')].find((b) => /sess(ão|ões)/.test(b.textContent))?.click()
+    return cards.length
+  })
+  if (bottom !== 10) throw new Error(`esperava 10 cartões no Histórico, achei ${bottom}`)
+  await new Promise((r) => setTimeout(r, 300))
+  const height = await page.evaluate(() => Math.ceil([...document.querySelectorAll('main article')][9].getBoundingClientRect().bottom + scrollY) + 8)
+  const useful = await page.evaluate(() => document.documentElement.clientWidth)
+  await page.screenshot({ path: join(out, `historico-sessoes-${width}.png`), clip: { x: 0, y: 0, width: useful, height }, captureBeyondViewport: true })
+}
 await browser.close()
 console.log(`prints em ${label}/`)

@@ -222,6 +222,7 @@ export type TimeEntry = {
   // Duração estimada (sem cronômetro): termina no "Quando" do registro e
   // só se edita por ele. Nunca está rodando
   estimated: boolean
+  note: string | null // texto livre da sessão; estimada nunca tem
 }
 
 // Resposta de gravar uma execução: ela e as sessões dela já como ficaram

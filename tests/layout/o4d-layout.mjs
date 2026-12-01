@@ -179,7 +179,7 @@ try {
   const TIMES = [
     ['longo', 't'.repeat(100), 90061, false, '25:01:01', '· 25:01:01', '25:01:01'],
     ['real', 'Assistir vídeo em inglês', 4052, false, '01:07:32', '· 01:07:32', '01:07:32'],
-    ['real estimado', 'Assistir vídeo em inglês', 82, true, '00:01:22', '· 00:01:22 · estimada', '00:01:22'],
+    ['real estimado', 'Assistir vídeo em inglês', 82, true, '00:01:22', '· 00:01:22', '00:01:22'],
     ['justo', null, 4052, false, '01:07:32', '· 01:07:32', '01:07:32'],
     ['sessão longa', 'Assistir vídeo em inglês', 36_000_000, false, '10000:00:00', '· 10000:00:00', '10000:00:00'],
   ]
@@ -268,7 +268,7 @@ try {
           }
         }, record.description)
         const tag = `${where}, ${caseName} ${width}px`
-        check(`${tag}: total, sessão e dia (${TOTAL})`, m.total === TOTAL && m.day === DAY && (m.session ?? '').endsWith(SESSION), JSON.stringify([m.total, m.session, m.day]))
+        check(`${tag}: total, sessão e dia (${TOTAL})`, m.total === TOTAL && m.day === DAY && (m.session ?? '').startsWith(estimated ? 'Estimada · ' : 'Sessão 1 · ') && m.session.endsWith(SESSION), JSON.stringify([m.total, m.session, m.day]))
         check(`${tag}: sem rolagem lateral`, m.scroll <= 0, `${m.scroll}px`)
         check(`${tag}: título dentro do cabeçalho`, m.titleOut <= 0.5, `${m.titleOut}px`)
         if (m.beside) {

@@ -101,8 +101,8 @@ try {
   }))()`)
   const info = (d) => page.evaluate(`(() => { const a = ${CARD(d)}; const t = [...a.querySelectorAll('button[aria-expanded]')].find((b) => /sess(ão|ões)/.test(b.textContent)); return { toggle: t?.textContent.trim() ?? '', focused: document.activeElement === t, expanded: t?.getAttribute('aria-expanded'), text: a.textContent } })()`)
   const press = (d, index) => page.evaluate(`(() => { const lis = [...${CARD(d)}.querySelectorAll('li')].filter((li) => /\\d{2}:\\d{2}–\\d{2}:\\d{2}/.test(li.textContent)); lis[${index}].querySelector('button[aria-label^="Excluir sessão"]').click() })()`)
-  const timeOf = (row) => row.text.split('·')[0].trim().split('–')[0]
-  const durationOf = (row) => row.text.split('·')[1].trim().split(' ')[0]
+  const timeOf = (row) => row.text.split('·')[1].trim().split('–')[0]
+  const durationOf = (row) => row.text.split('·')[2].trim().split(' ')[0]
   const expectedMessage = (row) => `Excluir a sessão das ${timeOf(row)} (${durationOf(row)})? Não dá pra desfazer.`
 
   // --- Histórico: os botões
@@ -114,7 +114,7 @@ try {
   check('o botão tem alvo de 44px', a.every((r) => r.w >= 44 && r.h >= 44), JSON.stringify(a.map((r) => `${r.w}x${r.h}`)))
   await openSessions(`${P} C`)
   const c = await rows(`${P} C`)
-  check('a sessão estimada não tem botão e a de cronômetro do mesmo registro tem', c.length === 2 && c.filter((r) => r.text.includes('estimada')).every((r) => !r.hasDelete) && c.filter((r) => !r.text.includes('estimada')).every((r) => r.hasDelete), JSON.stringify(c.map((r) => [r.text, r.hasDelete])))
+  check('a sessão estimada não tem botão e a de cronômetro do mesmo registro tem', c.length === 2 && c.filter((r) => r.text.startsWith('Estimada · ') && !r.hasDelete).length === 1 && c.filter((r) => r.text.startsWith('Sessão 1 · ') && r.hasDelete).length === 1, JSON.stringify(c.map((r) => [r.text, r.hasDelete])))
 
   // --- a única sessão: mensagem, sem confirmação, sem pedido
   await openSessions(`${P} B`)

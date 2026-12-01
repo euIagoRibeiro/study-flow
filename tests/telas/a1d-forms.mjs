@@ -147,7 +147,7 @@ try {
   const hhmm = (d) => d.toTimeString().slice(0, 5)
   check('sessão na tela já movida, marcada "estimada" e sem lápis',
     row.text.includes(`${hhmm(new Date(novo.getTime() - 90 * MIN))}–${hhmm(novo)}`) &&
-    row.text.includes('estimada') && !row.pencil, row.text)
+    row.text.startsWith('Estimada · ') && !row.pencil, row.text)
 
   // 5. Trocar pra 60
   await page.evaluate((s) => document.querySelector(s).querySelector('button[aria-label^="Editar registro"]').click(), c)
@@ -173,10 +173,10 @@ try {
   await page.evaluate((s) => [...document.querySelector(s).querySelectorAll('button')]
     .find((b) => /sess(ão|ões)/.test(b.textContent)).click(), c)
   const rows = await page.evaluate((s) => [...document.querySelector(s).querySelectorAll('ul.border-dashed > li')]
-    .map((li) => ({ est: li.textContent.includes('estimada'), pencil: !!li.querySelector('button') })), c)
+    .map((li) => ({ est: li.textContent.startsWith('Estimada · '), real: li.textContent.startsWith('Sessão 1 · '), pencil: !!li.querySelector('button') })), c)
   check('misto: cabeçalho sem "estimado"; cronômetro com lápis, estimada sem',
     !head.includes('estimado') && rows.length === 2 &&
-    rows.some((r) => r.est && !r.pencil) && rows.some((r) => !r.est && r.pencil), JSON.stringify(rows))
+    rows.some((r) => r.est && !r.pencil) && rows.some((r) => !r.est && r.real && r.pencil), JSON.stringify(rows))
 } catch (err) {
   check('rodou sem erro', false, err.message)
 } finally {
