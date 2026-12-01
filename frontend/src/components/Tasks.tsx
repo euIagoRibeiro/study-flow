@@ -33,6 +33,7 @@ function Tasks(props: {
     entryId: string,
     changes: { startedAt: string; endedAt: string },
   ) => Promise<void>
+  onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
   // Um valor só pra lista inteira, não por linha (senão duas linhas abrem juntas)
@@ -71,6 +72,7 @@ function Tasks(props: {
           onReactivate={props.onReactivate}
           onEditExecution={props.onEditExecution}
           onEditTimeEntry={props.onEditTimeEntry}
+          onSaveTimeEntryNote={props.onSaveTimeEntryNote}
           onDeleteTimeEntry={props.onDeleteTimeEntry}
         />
       ))}

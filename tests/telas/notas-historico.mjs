@@ -248,7 +248,9 @@ try {
   await press(A, 3, 'Editar sessão') // a Sessão 3
   await page.waitForFunction(`Boolean(${CARD(A)}.querySelector('li form'))`)
   a = await read(A)
-  eq('lápis aberto: linha, formulário, texto', a.rows[3].order, ['linha', 'formulario', 'texto'])
+  // NB3: o campo da nota já mostra o texto salvo, então o parágrafo some enquanto o formulário está aberto
+  eq('lápis aberto: linha e formulário, sem o texto salvo (o campo da nota o mostra)', [a.rows[3].order, a.rows[3].note], [['linha', 'formulario'], null])
+  eq('lápis aberto: o texto das outras sessões continua à vista', a.rows.filter((x, i) => i !== 3).map((x) => x.note), [NOTE_1, null, null])
   const setInputs = (r, values) => page.evaluate(`(() => {
     const inputs = ${CARD(r)}.querySelectorAll('li form input[type="datetime-local"]')
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set;
@@ -266,7 +268,8 @@ try {
   dialogs.length = 0
   await press(A, 0, 'Excluir sessão') // a movida (NOTE_3)
   check('excluída a primeira, sobra "Sessão 1 tem texto"', await summaryBecomes(A, 'Sessão 1 tem texto'), (await read(A)).summary)
-  eq('a confirmação continua igual (o aviso do texto é outra etapa)', dialogs, [`Excluir a sessão das ${hhmm(min(-400))} (${clock(10)})? Não dá pra desfazer.`])
+  // NB3b: a sessão excluída tem nota, então a confirmação avisa que a nota vai junto (sem mostrar o texto)
+  eq('a confirmação de sessão com nota avisa que a nota também será apagada', dialogs, [`Excluir a sessão das ${hhmm(min(-400))} (${clock(10)})? A nota desta sessão também será apagada. Não dá pra desfazer.`])
   a = await read(A)
   eq('as que sobraram são renumeradas, cada uma com o seu texto', a.rows.map((x) => [x.text.split(' · ')[0], x.note]), [['Sessão 1', NOTE_1], ['Sessão 2', null], ['Estimada', null]])
 

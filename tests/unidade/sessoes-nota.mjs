@@ -1,6 +1,6 @@
 // Unidade: ordem, número e frase das sessões com texto (frontend/src/sessionNotes.ts, módulo sem imports). Frases
 // de nota inventadas. Sem banco, API, seed nem navegador. Uso (raiz de tests/): node unidade/sessoes-nota.mjs
-import { notesSummary, numberSessions, sortSessions } from '../../frontend/src/sessionNotes.ts'
+import { NOTE_MAX, noteLength, notesSummary, noteToSave, numberSessions, sortSessions } from '../../frontend/src/sessionNotes.ts'
 
 const results = []
 const check = (name, ok, detail = '') => {
@@ -47,6 +47,18 @@ same('frase: três, com salto', summary(many(4, [1, 2, 4])), 'Sessões 1, 2 e 4 
 same('frase: dez ou mais, sem zero à esquerda e sem abreviar', summary(many(12, [9, 10, 11, 12])), 'Sessões 9, 10, 11 e 12 têm texto')
 same('frase: o número ignora a estimada antes', summary([session('e', 1, { estimated: true }), session('a', 10, { note: 'texto inventado' })]), 'Sessão 1 tem texto')
 same('frase: o número ignora a estimada no meio', summary([session('a', 10), session('e', 15, { estimated: true }), session('b', 20, { note: 'texto inventado' })]), 'Sessão 2 tem texto')
+
+// ---------- tamanho e texto gravado da nota (NB3): o mesmo trim e a mesma conta do servidor
+same('limite: 2000, o do servidor', NOTE_MAX, 2000)
+same('tamanho: vazio e só espaços, tabulação e quebra de linha contam 0', [noteLength(''), noteLength('   '), noteLength('\n\t \r\n')], [0, 0, 0])
+same('tamanho: não conta os espaços das pontas', [noteLength('  abc  '), noteLength('\n abc\n')], [3, 3])
+same('tamanho: espaço e quebra de linha no meio contam', [noteLength('a b'), noteLength('a\nb')], [3, 3])
+same('tamanho: emoji conta 2 (UTF-16, como o `length` do servidor)', [noteLength('😀'), noteLength('😀'.repeat(1000))], [2, 2000])
+same('tamanho: 2000 cabem e 2001 passam', [noteLength('x'.repeat(2000)) <= NOTE_MAX, noteLength('x'.repeat(2001)) <= NOTE_MAX], [true, false])
+same('tamanho: 2000 letras com espaços nas pontas ainda cabem (o trim vem antes do limite)', noteLength(` ${'x'.repeat(2000)} `), 2000)
+same('gravar: vazio e só espaços viram null (apagam a nota)', [noteToSave(''), noteToSave('   '), noteToSave('\n\t \r\n'), noteToSave(' ')], [null, null, null, null])
+same('gravar: tira só as pontas e mantém o miolo, com quebras de linha', [noteToSave('  abc \n'), noteToSave(' a  b\n\nc ')], ['abc', 'a  b\n\nc'])
+same('gravar: texto sem espaços nas pontas fica igual', noteToSave('Frase inventada.'), 'Frase inventada.')
 
 const ok = results.filter(Boolean).length
 console.log(`\n${ok} de ${results.length}`)

@@ -60,6 +60,7 @@ function ExecutionHistory(props: {
     entryId: string,
     changes: { startedAt: string; endedAt: string },
   ) => Promise<void>
+  onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
   // Qual execução está em edição (descrição/data) — sem relação com qual
@@ -112,8 +113,14 @@ function ExecutionHistory(props: {
       setEntryError(entry.id, SOLE_ENTRY)
       return
     }
+    // Com nota, o aviso diz que ela vai junto, sem mostrar o texto
+    const noteWarning = entry.note
+      ? ' A nota desta sessão também será apagada.'
+      : ''
     if (
-      !window.confirm(`Excluir a sessão das ${label}? Não dá pra desfazer.`)
+      !window.confirm(
+        `Excluir a sessão das ${label}?${noteWarning} Não dá pra desfazer.`,
+      )
     ) {
       return
     }
@@ -463,9 +470,15 @@ function ExecutionHistory(props: {
                   {editingEntry && (
                     <TimeEntryEditForm
                       entry={entry}
-                      onSubmit={async (changes) => {
-                        await props.onEditTimeEntry(entry.id, changes)
+                      onSaveTimes={(changes) =>
+                        props.onEditTimeEntry(entry.id, changes)
+                      }
+                      onSaveNote={(note) =>
+                        props.onSaveTimeEntryNote(entry.id, note)
+                      }
+                      onDone={() => {
                         setEditingEntryId(null)
+                        pencils.current.get(`sessao:${entry.id}`)?.focus()
                       }}
                       onCancel={() => {
                         setEditingEntryId(null)
@@ -473,13 +486,14 @@ function ExecutionHistory(props: {
                       }}
                     />
                   )}
-                  {/* A partir de sm a linha é uma só, no meio dos 44px dos botões:
-                      o texto sobe pra perto dela e para antes deles, sem cobrir
-                      o toque. Com erro ou lápis aberto, não sobe */}
-                  {entry.note && (
+                  {/* Com o lápis aberto o texto salvo some: o campo da nota já o
+                      mostra. A partir de sm a linha é uma só, no meio dos 44px
+                      dos botões: o texto sobe pra perto dela e para antes deles,
+                      sem cobrir o toque. Com erro na linha, não sobe */}
+                  {entry.note && !editingEntry && (
                     <p
                       data-session-note=""
-                      className={`pb-2 font-texto text-conteudo wrap-anywhere whitespace-pre-wrap sm:mr-21 ${editingEntry || entryErrors[entry.id] ? '' : 'sm:-mt-2'}`}
+                      className={`pb-2 font-texto text-conteudo wrap-anywhere whitespace-pre-wrap sm:mr-21 ${entryErrors[entry.id] ? '' : 'sm:-mt-2'}`}
                     >
                       {entry.note}
                     </p>

@@ -19,6 +19,20 @@ export function sortSessions<T extends Pick<Session, 'id' | 'startedAt'>>(
   )
 }
 
+// O servidor aceita até 2000 (UTF-16, como o `length` do JS) depois de tirar os espaços das pontas
+export const NOTE_MAX = 2000
+
+// Tamanho do que será gravado: sem os espaços das pontas, como o servidor
+export function noteLength(text: string): number {
+  return text.trim().length
+}
+
+// O que vai no PATCH: o texto sem os espaços das pontas, ou null quando não sobra nada (apaga a nota)
+export function noteToSave(text: string): string | null {
+  const trimmed = text.trim()
+  return trimmed === '' ? null : trimmed
+}
+
 // "Sessão N": só as não estimadas, na ordem recebida (a de sortSessions)
 export function numberSessions(
   sorted: Pick<Session, 'id' | 'estimated'>[],

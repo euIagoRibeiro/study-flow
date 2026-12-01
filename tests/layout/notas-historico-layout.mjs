@@ -3,8 +3,8 @@
 // pior caso (12 sessões com texto, uma de 1000 horas, nota de 2000 caracteres e palavra de 300 letras). Mede: sem
 // rolagem lateral, frase, linhas e textos dentro do cartão, cada trecho da linha inteiro numa linha só ("10:00–10:30"
 // não se parte), texto longe dos botões, sessões que não se encostam, botões ≥ 44px e folga do anel de foco. O texto
-// da nota ocupa a linha toda abaixo de 640 e, a partir daí, fica junto da linha e para antes dos botões; com o lápis
-// aberto ou erro na linha, fica abaixo deles. Contraste no pixel da frase, da linha e do texto (≥ 4,5).
+// da nota ocupa a linha toda abaixo de 640 e, a partir daí, fica junto da linha e para antes dos botões; com erro na
+// linha, fica abaixo dele, e com o lápis aberto o texto daquela sessão some (o campo da nota o mostra). Contraste no pixel da frase, da linha e do texto (≥ 4,5).
 // Grava em tests/out/nb2-prints/ uma folha por lugar e tema (320, 360 e 1280; fechado e aberto) e o pior caso em 320.
 // Dados próprios (prefixo teste-notas-l), notas inventadas, apagados no fim.
 // Uso (raiz do repo): node --env-file=backend/.env tests/layout/notas-historico-layout.mjs
@@ -265,9 +265,16 @@ try {
       await enter(common)
       await openSessions(common)
       await press('Editar sessão')
-      const underForm = await above('form')
-      check(`${place}, ${width}px: com o lápis aberto, o texto fica abaixo do formulário`, underForm !== null && underForm >= -0.5, `${underForm}px`)
-      await press('Cancelar edição')
+      await page.waitForFunction(`Boolean(${CARD(common)}.querySelector('li form'))`)
+      // NB3: o campo da nota já mostra o texto salvo, então o parágrafo some enquanto o formulário está aberto
+      const withForm = await page.evaluate(`(() => {
+        const li = ${CARD(common)}.querySelector('li form').closest('li')
+        return { note: li.querySelector('[data-session-note]') !== null, others: [...${CARD(common)}.querySelectorAll('[data-session-note]')].length }
+      })()`)
+      check(`${place}, ${width}px: com o lápis aberto, o texto salvo daquela sessão some e o das outras fica`, !withForm.note && withForm.others === 1, JSON.stringify(withForm))
+      // com o formulário aberto a linha dele não tem mais o texto: acha-se pelo formulário
+      await page.evaluate(`${CARD(common)}.querySelector('li form').closest('li').querySelector('button[aria-label^="Cancelar edição"]').click()`)
+      await page.waitForFunction(`!${CARD(common)}.querySelector('li form')`)
       await press('Excluir sessão') // respondido com 409 pela bateria: nada é apagado
       const underError = await above('[role="alert"]')
       check(`${place}, ${width}px: com erro na linha, o texto fica abaixo da mensagem`, underError !== null && underError >= -0.5, `${underError}px`)

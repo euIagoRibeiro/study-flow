@@ -67,6 +67,7 @@ function HistoricoPage(props: {
     entryId: string,
     changes: { startedAt: string; endedAt: string },
   ) => Promise<void>
+  onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
   const [period, setPeriod] = useState<PeriodFilter>('all')
@@ -229,6 +230,7 @@ function HistoricoPage(props: {
           workPicker={props.workPicker}
           onEdit={props.onEditExecution}
           onEditTimeEntry={props.onEditTimeEntry}
+          onSaveTimeEntryNote={props.onSaveTimeEntryNote}
           onDeleteTimeEntry={props.onDeleteTimeEntry}
         />
       )}

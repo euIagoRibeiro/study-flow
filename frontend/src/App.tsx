@@ -398,6 +398,12 @@ function App(props: { onLogout: () => Promise<void> }) {
     replaceTimeEntry(await timeEntriesApi.editTimeEntry(id, changes))
   }
 
+  // Erro sobe pro TimeEntryEditForm. A resposta traz a sessão inteira: a frase e o texto do Histórico
+  // saem dela, sem recarregar
+  async function saveTimeEntryNote(id: string, note: string | null) {
+    replaceTimeEntry(await timeEntriesApi.saveTimeEntryNote(id, note))
+  }
+
   // O erro sobe pro ExecutionHistory, que mostra a mensagem na linha da sessão. A resposta traz as
   // sessões que sobraram do registro: as dele são trocadas pelas dela
   async function deleteTimeEntry(id: string) {
@@ -750,6 +756,7 @@ function App(props: { onLogout: () => Promise<void> }) {
               onReactivate={reactivateTask}
               onEditExecution={editExecution}
               onEditTimeEntry={editTimeEntry}
+              onSaveTimeEntryNote={saveTimeEntryNote}
               onDeleteTimeEntry={deleteTimeEntry}
             />
           }
@@ -792,6 +799,7 @@ function App(props: { onLogout: () => Promise<void> }) {
               workPicker={workPicker}
               onEditExecution={editExecution}
               onEditTimeEntry={editTimeEntry}
+              onSaveTimeEntryNote={saveTimeEntryNote}
               onDeleteTimeEntry={deleteTimeEntry}
             />
           }

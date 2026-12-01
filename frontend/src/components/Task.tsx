@@ -75,6 +75,7 @@ function Task(props: {
     entryId: string,
     changes: { startedAt: string; endedAt: string },
   ) => Promise<void>
+  onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
   const { id, title, frequency, active } = props.task
@@ -249,6 +250,7 @@ function Task(props: {
               workPicker={props.workPicker}
               onEdit={props.onEditExecution}
               onEditTimeEntry={props.onEditTimeEntry}
+              onSaveTimeEntryNote={props.onSaveTimeEntryNote}
               onDeleteTimeEntry={props.onDeleteTimeEntry}
             />
             {/* Fecha no fim também: num histórico longo, o ⋯ fica lá em cima */}

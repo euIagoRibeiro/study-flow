@@ -46,6 +46,17 @@ export function editTimeEntry(
   return putTimeEntry(id, changes)
 }
 
+// A nota da sessão tem rota própria: o PUT de horários nunca a leva. null apaga
+export function saveTimeEntryNote(
+  id: string,
+  note: string | null,
+): Promise<TimeEntry> {
+  return request<TimeEntry>(`/time-entries/${id}`, {
+    method: 'PATCH',
+    body: JSON.stringify({ note }),
+  })
+}
+
 // Excluir sessão: a resposta traz as que sobraram do registro
 export function deleteTimeEntry(
   id: string,
