@@ -20,6 +20,8 @@ import {
   textareaClass,
 } from '../styles'
 import { phaseApplies } from '../phases'
+import { notesSummary, numberSessions, sortSessions } from '../sessionNotes'
+import type { SessionNotes } from '../useSessionNotes'
 import { LONG_SESSION_MS, sessionEnd, TOGGLE_GUARD_MS } from '../sessionEnd'
 import {
   executionSelection,
@@ -69,9 +71,11 @@ import ElapsedTime from './ElapsedTime'
 import FormError from './FormError'
 import LinkField from './LinkField'
 import MeasureFields, { MeasureWarning } from './MeasureFields'
+import NoteField from './NoteField'
 import PhaseField from './PhaseField'
 import SelectionChoices from './SelectionChoices'
 import TagFields from './TagFields'
+import UnsavedNotes from './UnsavedNotes'
 import WorkField from './WorkField'
 import WorkoutSection from './WorkoutSection'
 
@@ -90,6 +94,8 @@ function TimerPanel(props: {
   execution: TaskExecution
   entries: TimeEntry[] // todas as sessões dessa execução
   runningEntry: TimeEntry | undefined // undefined = pausado
+  // As notas das sessões (rascunhos e gravação): moram na página, pra sobreviver ao Finalizar
+  notes: SessionNotes
   tags: Tag[]
   measures: Measure[]
   selections: Selection[]
@@ -362,6 +368,44 @@ function TimerPanel(props: {
     )
   const sessions = entries.length
 
+  // A nota é da sessão em curso: a que está rodando, ou (pausado) a última sessão real, que já fechou. A
+  // estimada nunca tem nota. Depois de Retomar a sessão é outra, e o campo recomeça vazio
+  const sortedEntries = sortSessions(entries)
+  const sessionNumbers = numberSessions(sortedEntries)
+  const noteEntry =
+    runningEntry ?? sortedEntries.filter((entry) => !entry.estimated).at(-1)
+  const noteView = noteEntry
+    ? props.notes.view(noteEntry.id, noteEntry.note)
+    : null
+  const noteBlock = useRef<HTMLDivElement>(null)
+  const noteNumber = noteEntry
+    ? (sessionNumbers.get(noteEntry.id) ?? null)
+    : null
+  // As outras sessões com texto, e as notas delas que não foram gravadas
+  const othersSummary = notesSummary(
+    sortedEntries.map((entry) =>
+      entry.id === noteEntry?.id ? { ...entry, note: null } : entry,
+    ),
+  )
+  const unsavedOthers = props.notes
+    .unsaved(
+      sortedEntries
+        .filter((entry) => !entry.estimated && entry.id !== noteEntry?.id)
+        .map((entry) => entry.id),
+    )
+    .map((item) => ({ ...item, number: sessionNumbers.get(item.id) ?? null }))
+  const noteStatus = noteView
+    ? noteView.status === 'saving'
+      ? 'Salvando…'
+      : noteView.status === 'saved' && noteView.savedAt !== null
+        ? `Salva às ${new Date(noteView.savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+        : noteView.status === 'dirty'
+          ? noteView.text.trim().length > 2000
+            ? 'Passou do limite: não será salva.'
+            : 'Não salva. Some se sair da tela.'
+          : ''
+    : ''
+
   async function runTimerAction(action: () => Promise<unknown>) {
     if (working || guarded || inFlight.current) return
     inFlight.current = true
@@ -598,9 +642,14 @@ function TimerPanel(props: {
         <button
           type="button"
           onClick={() =>
-            runTimerAction(() =>
-              runningEntry ? onStop(runningEntry.id) : onResume(execution.id),
-            )
+            runTimerAction(async () => {
+              const done = await (runningEntry
+                ? onStop(runningEntry.id)
+                : onResume(execution.id))
+              // Pausar primeiro (o fim é a hora do clique) e só depois a nota, na sessão já fechada
+              if (done && runningEntry) void props.notes.flush(runningEntry.id)
+              return done
+            })
           }
           // aria-disabled e não disabled: o botão continua focável (um botão que vira disabled perde o
           // foco do teclado, que não volta); o bloqueio é o `if` do runTimerAction
@@ -610,6 +659,67 @@ function TimerPanel(props: {
           {runningEntry ? 'Pausar' : 'Retomar'}
         </button>
       </div>
+      {noteEntry && noteView && (
+        <div
+          ref={noteBlock}
+          data-session-note=""
+          className="flex flex-col gap-2"
+        >
+          <NoteField
+            key={noteEntry.id}
+            label={
+              noteNumber === null
+                ? 'Nota da sessão'
+                : `Nota da sessão ${noteNumber}`
+            }
+            value={noteView.text}
+            onChange={(text) =>
+              props.notes.change(noteEntry.id, noteEntry.note, text)
+            }
+            onBlur={() => void props.notes.flush(noteEntry.id)}
+            clearing={noteView.saved !== null}
+            rows={2}
+          />
+          {/* Região de aviso sempre no lugar (o leitor de tela só anuncia o que muda nela) e com a altura
+              de uma linha reservada: o estado aparece e some sem empurrar o resto */}
+          <p
+            role="status"
+            data-note-status=""
+            className="min-h-5 font-dados text-meta text-tinta-suave"
+          >
+            {noteStatus}
+          </p>
+          {noteView.status === 'failed' && (
+            <div className="flex flex-col items-start gap-2">
+              <FormError>
+                {`${noteView.error} Ela some se você sair desta tela.`}
+              </FormError>
+              <button
+                type="button"
+                onClick={() => {
+                  void props.notes.flush(noteEntry.id)
+                  noteBlock.current?.querySelector('textarea')?.focus()
+                }}
+                className={secondaryButtonClass}
+              >
+                Tentar de novo
+              </button>
+            </div>
+          )}
+          {othersSummary && (
+            <p
+              data-notes-others=""
+              className="font-dados text-meta text-tinta-suave"
+            >
+              {othersSummary}
+            </p>
+          )}
+          <UnsavedNotes
+            items={unsavedOthers}
+            onRetry={(id) => void props.notes.flush(id)}
+          />
+        </div>
+      )}
       {/* O Finalizar fica fora do <form>, ligado por form=: o treino entra
           entre os campos e o botão sem ficar dentro do formulário */}
       <div className="flex flex-col gap-3">

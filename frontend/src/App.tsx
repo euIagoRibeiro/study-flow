@@ -398,6 +398,19 @@ function App(props: { onLogout: () => Promise<void> }) {
     replaceTimeEntry(await timeEntriesApi.editTimeEntry(id, changes))
   }
 
+  // A nota do cronômetro troca SÓ a nota da sessão que já está no estado: a resposta de um PATCH que chega
+  // depois de um Pausar não pode desfazê-lo (a resposta traz a sessão como estava na hora do pedido)
+  function keepSessionNote(id: string, note: string | null) {
+    setTimeEntries((current) =>
+      current.map((entry) => (entry.id === id ? { ...entry, note } : entry)),
+    )
+  }
+
+  async function saveSessionNote(id: string, note: string | null) {
+    const updated = await timeEntriesApi.saveTimeEntryNote(id, note)
+    keepSessionNote(id, updated.note)
+  }
+
   // Erro sobe pro TimeEntryEditForm. A resposta traz a sessão inteira: a frase e o texto do Histórico
   // saem dela, sem recarregar
   async function saveTimeEntryNote(id: string, note: string | null) {
@@ -782,6 +795,8 @@ function App(props: { onLogout: () => Promise<void> }) {
               onResumeTimer={resumeTimer}
               onFinishExecution={finishExecution}
               onUndoFinishExecution={undoFinishExecution}
+              onSaveSessionNote={saveSessionNote}
+              onKeepSessionNote={keepSessionNote}
             />
           }
         />

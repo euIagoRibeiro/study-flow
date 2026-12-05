@@ -6,6 +6,7 @@ import StartWarning from '../components/StartWarning'
 import TaskForm from '../components/TaskForm'
 import TimerPanel from '../components/TimerPanel'
 import UndoNotice from '../components/UndoNotice'
+import UnsavedNotes from '../components/UnsavedNotes'
 import { frequencyLabels } from '../frequency'
 import { PlayIcon } from '../components/icons'
 import { lastPhase } from '../phases'
@@ -26,6 +27,8 @@ import {
   worksInProgress,
 } from '../shortcuts'
 import { executionSelection, indexTags, lastRootPath, tagPath } from '../tags'
+import { numberSessions, sortSessions } from '../sessionNotes'
+import { useSessionNotes } from '../useSessionNotes'
 import { progressLine } from '../works'
 import type {
   Exercise,
@@ -99,7 +102,14 @@ function ExecutePage(props: {
     previousLink: Partial<WorkLink>,
     resumeEntryId: string | null,
   ) => Promise<void>
+  // A nota da sessão do cronômetro: grava (o erro sobe) e, à parte, reafirma a nota no estado
+  onSaveSessionNote: (entryId: string, note: string | null) => Promise<unknown>
+  onKeepSessionNote: (entryId: string, note: string | null) => void
 }) {
+  const notes = useSessionNotes(
+    props.onSaveSessionNote,
+    props.onKeepSessionNote,
+  )
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
   // A tarefa aberta mora na URL (?tarefa=<id>): o voltar do navegador (e o
@@ -306,6 +316,14 @@ function ExecutePage(props: {
       (entry) =>
         entry.taskExecutionId === executionId && entry.endedAt === null,
     )
+    // A sessão da nota: a que rodava, ou (pausado) a última real
+    const noteEntryId =
+      resumeEntry?.id ??
+      sortSessions(
+        props.timeEntries.filter(
+          (entry) => entry.taskExecutionId === executionId && !entry.estimated,
+        ),
+      ).at(-1)?.id
     await props.onFinishExecution(
       executionId,
       description,
@@ -315,6 +333,8 @@ function ExecutePage(props: {
       link,
       endedAt,
     )
+    // Finalizar primeiro (o fim é a hora do clique) e só depois a nota, na sessão já fechada
+    if (noteEntryId) void notes.flush(noteEntryId)
     setPendingUndo({
       taskId: selectedTask?.id ?? '',
       executionId,
@@ -620,6 +640,18 @@ function ExecutePage(props: {
         .sort((a, b) => (a.startedAt > b.startedAt ? 1 : -1))
     : []
   const runningEntry = openEntries.find((entry) => entry.endedAt === null)
+  // Depois do Finalizar: as sessões do registro finalizado cuja nota não foi gravada
+  const undoEntries = undo
+    ? sortSessions(
+        props.timeEntries.filter(
+          (entry) => entry.taskExecutionId === undo.executionId,
+        ),
+      )
+    : []
+  const undoNumbers = numberSessions(undoEntries)
+  const undoUnsaved = notes
+    .unsaved(undoEntries.filter((e) => !e.estimated).map((e) => e.id))
+    .map((item) => ({ ...item, number: undoNumbers.get(item.id) ?? null }))
   const preselected = lastRootPath(props.executions, selectedTask.id, tagsById)
   // Fase: pelo caminho (de qualquer tarefa), não pela tarefa como o contexto
   const suggestPhase = (path: string[]) =>
@@ -679,20 +711,28 @@ function ExecutePage(props: {
       {undoing ? (
         <p className="text-sm text-tinta-suave">Desfazendo…</p>
       ) : undo ? (
-        <UndoNotice
-          seconds={UNDO_SECONDS}
-          onExpire={() => {
-            setPendingUndo(null)
-            navigate('/')
-          }}
-          onUndo={handleUndo}
-        />
+        <div className="flex flex-col gap-3">
+          <UndoNotice
+            seconds={UNDO_SECONDS}
+            onExpire={() => {
+              setPendingUndo(null)
+              navigate('/')
+            }}
+            onUndo={handleUndo}
+          />
+          {/* Notas das sessões que a tela não conseguiu gravar (o texto só existe aqui, até sair da tela) */}
+          <UnsavedNotes
+            items={undoUnsaved}
+            onRetry={(id) => void notes.flush(id)}
+          />
+        </div>
       ) : openExecution ? (
         <TimerPanel
           key={openExecution.id}
           execution={openExecution}
           entries={openEntries}
           runningEntry={runningEntry}
+          notes={notes}
           onStop={props.onStopTimer}
           onResume={props.onResumeTimer}
           onFinish={handleFinish}
