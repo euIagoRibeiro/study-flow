@@ -1,15 +1,11 @@
-import { useId, useRef, useState, type FormEvent } from 'react'
+import { useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../dates'
-import { NOTE_MAX, noteLength, noteToSave } from '../sessionNotes'
-import {
-  fieldClass,
-  primaryButtonClass,
-  secondaryButtonClass,
-  textareaClass,
-} from '../styles'
+import { NOTE_MAX, noteCounter, noteToSave } from '../sessionNotes'
+import { fieldClass, primaryButtonClass, secondaryButtonClass } from '../styles'
 import type { TimeEntry } from '../types'
 import FormError from './FormError'
+import NoteField from './NoteField'
 
 const NOTE_TOO_LONG = `A nota pode ter no máximo ${NOTE_MAX} caracteres.`
 
@@ -59,16 +55,8 @@ function TimeEntryEditForm(props: {
   // Guarda contra o segundo clique: o botão fica aria-disabled (não disabled, que tira o foco dele),
   // e aria-disabled não impede o envio sozinho
   const busy = useRef(false)
-  const counterId = useId()
-
-  const length = noteLength(note)
-  const tooLong = length > NOTE_MAX
+  const { length, tooLong } = noteCounter(note, false)
   const clearing = length === 0 && saved.note !== null
-  const counterText = tooLong
-    ? `${length} de ${NOTE_MAX} (${length - NOTE_MAX} a mais)`
-    : clearing
-      ? 'A nota será apagada ao salvar.'
-      : `${length} de ${NOTE_MAX}`
 
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
@@ -165,30 +153,15 @@ function TimeEntryEditForm(props: {
             className={fieldClass}
           />
         </label>
-        <div className="flex flex-col gap-1.5">
-          <label className="flex flex-col gap-1.5">
-            <span className="text-sm text-tinta-suave">Nota</span>
-            <textarea
-              rows={3}
-              value={note}
-              onChange={(event) => {
-                setNote(event.target.value)
-                if (error === NOTE_TOO_LONG) setError('')
-              }}
-              aria-describedby={counterId}
-              aria-invalid={tooLong ? true : undefined}
-              className={textareaClass}
-            />
-          </label>
-          {/* Fora do rótulo (o nome do campo é só "Nota") e sem aria-live: o leitor
-              de tela lê o contador ao focar o campo, não a cada letra */}
-          <p
-            id={counterId}
-            className={`font-dados text-meta tabular-nums ${tooLong ? 'text-alerta' : 'text-tinta-suave'}`}
-          >
-            {counterText}
-          </p>
-        </div>
+        <NoteField
+          label="Nota"
+          value={note}
+          onChange={(text) => {
+            setNote(text)
+            if (error === NOTE_TOO_LONG) setError('')
+          }}
+          clearing={clearing}
+        />
         <div className="flex gap-2">
           <button
             type="button"

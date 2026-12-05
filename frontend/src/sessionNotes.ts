@@ -33,6 +33,24 @@ export function noteToSave(text: string): string | null {
   return trimmed === '' ? null : trimmed
 }
 
+// O contador do campo da nota: "N de 2000", o excesso ("N de 2000 (X a mais)") e o aviso de que vai apagar
+export function noteCounter(
+  text: string,
+  clearing: boolean,
+): { length: number; tooLong: boolean; text: string } {
+  const length = noteLength(text)
+  const tooLong = length > NOTE_MAX
+  return {
+    length,
+    tooLong,
+    text: tooLong
+      ? `${length} de ${NOTE_MAX} (${length - NOTE_MAX} a mais)`
+      : length === 0 && clearing
+        ? 'A nota será apagada ao salvar.'
+        : `${length} de ${NOTE_MAX}`,
+  }
+}
+
 // "Sessão N": só as não estimadas, na ordem recebida (a de sortSessions)
 export function numberSessions(
   sorted: Pick<Session, 'id' | 'estimated'>[],

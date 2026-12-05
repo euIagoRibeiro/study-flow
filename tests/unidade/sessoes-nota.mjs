@@ -1,6 +1,6 @@
 // Unidade: ordem, número e frase das sessões com texto (frontend/src/sessionNotes.ts, módulo sem imports). Frases
 // de nota inventadas. Sem banco, API, seed nem navegador. Uso (raiz de tests/): node unidade/sessoes-nota.mjs
-import { NOTE_MAX, noteLength, notesSummary, noteToSave, numberSessions, sortSessions } from '../../frontend/src/sessionNotes.ts'
+import { NOTE_MAX, noteCounter, noteLength, notesSummary, noteToSave, numberSessions, sortSessions } from '../../frontend/src/sessionNotes.ts'
 
 const results = []
 const check = (name, ok, detail = '') => {
@@ -59,6 +59,14 @@ same('tamanho: 2000 letras com espaços nas pontas ainda cabem (o trim vem antes
 same('gravar: vazio e só espaços viram null (apagam a nota)', [noteToSave(''), noteToSave('   '), noteToSave('\n\t \r\n'), noteToSave(' ')], [null, null, null, null])
 same('gravar: tira só as pontas e mantém o miolo, com quebras de linha', [noteToSave('  abc \n'), noteToSave(' a  b\n\nc ')], ['abc', 'a  b\n\nc'])
 same('gravar: texto sem espaços nas pontas fica igual', noteToSave('Frase inventada.'), 'Frase inventada.')
+
+// ---------- contador do campo (o do lápis e o do cronômetro)
+same('contador: vazio e nada a apagar', noteCounter('', false), { length: 0, tooLong: false, text: '0 de 2000' })
+same('contador: vazio sobre nota gravada avisa que apaga', noteCounter('  ', true).text, 'A nota será apagada ao salvar.')
+same('contador: com texto, "apaga" não aparece', noteCounter('abc', true).text, '3 de 2000')
+same('contador: 2000 cabe', [noteCounter('x'.repeat(2000), false).tooLong, noteCounter('x'.repeat(2000), false).text], [false, '2000 de 2000'])
+same('contador: 2001 passa e diz quantos a mais', [noteCounter('x'.repeat(2001), false).tooLong, noteCounter('x'.repeat(2001), false).text], [true, '2001 de 2000 (1 a mais)'])
+same('contador: conta em UTF-16, como o servidor (emoji = 2)', noteCounter('😀'.repeat(1000), false).length, 2000)
 
 const ok = results.filter(Boolean).length
 console.log(`\n${ok} de ${results.length}`)
