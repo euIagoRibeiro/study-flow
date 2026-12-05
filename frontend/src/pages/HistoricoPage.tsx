@@ -8,13 +8,14 @@ import { CalendarIcon } from '../components/icons'
 import FrequencySelect, {
   type FrequencyFilter,
 } from '../components/FrequencySelect'
+import { readHistoryFilters, writeHistoryFilters } from '../historyFilters'
 import {
   formatDayLabel,
   localDayKey,
   matchesPeriod,
   type PeriodFilter,
 } from '../dates'
-import { focusRing, touchArea44 } from '../styles'
+import { focusRing, secondaryButtonClass, touchArea44 } from '../styles'
 import type {
   Measure,
   Selection,
@@ -71,8 +72,13 @@ function HistoricoPage(props: {
   onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
-  const [period, setPeriod] = useState<PeriodFilter>('all')
-  const [frequency, setFrequency] = useState<FrequencyFilter>('all')
+  // Lembrados entre visitas (localStorage): lidos UMA vez, na montagem, pra o 1º quadro já sair certo
+  const [period, setPeriod] = useState<PeriodFilter>(
+    () => readHistoryFilters().period,
+  )
+  const [frequency, setFrequency] = useState<FrequencyFilter>(
+    () => readHistoryFilters().frequency,
+  )
   const [searchParams, setSearchParams] = useSearchParams()
   const [cleared, setCleared] = useState(0)
   const filtersRef = useRef<HTMLDivElement>(null)
@@ -131,6 +137,28 @@ function HistoricoPage(props: {
     setSearchParams(next, { replace: true })
   }
 
+  // Só no gesto de quem filtra (nunca ao ler); o dia (?dia=) nunca é gravado
+  function changePeriod(value: PeriodFilter) {
+    setPeriod(value)
+    writeHistoryFilters({ period: value })
+    dropDayParam()
+  }
+
+  function changeFrequency(value: FrequencyFilter) {
+    setFrequency(value)
+    writeHistoryFilters({ frequency: value })
+  }
+
+  // Lista vazia com filtro: volta tudo ao padrão (e o padrão também é lembrado). O foco vai
+  // ao chip "Tudo": o botão some junto com a mensagem
+  function showAll() {
+    setPeriod('all')
+    setFrequency('all')
+    writeHistoryFilters({ period: 'all', frequency: 'all' })
+    dropDayParam()
+    setCleared((n) => n + 1)
+  }
+
   function clearDay() {
     dropDayParam()
     setCleared((n) => n + 1)
@@ -181,10 +209,7 @@ function HistoricoPage(props: {
               <CalendarIcon />
             </button>
           }
-          onChange={(value) => {
-            setPeriod(value)
-            dropDayParam()
-          }}
+          onChange={changePeriod}
         />
         {calendarOpen && (
           <div id={calendarId}>
@@ -220,14 +245,29 @@ function HistoricoPage(props: {
             </button>
           </div>
         )}
-        <FrequencySelect value={frequency} onChange={setFrequency} />
+        <FrequencySelect
+          value={frequency}
+          onChange={changeFrequency}
+          chipMarker
+        />
       </div>
       {filtered.length === 0 ? (
-        <p className="py-8 text-center text-sm text-tinta-suave">
-          {day === null
-            ? 'Nenhuma execução encontrada com esses filtros.'
-            : emptyDay}
-        </p>
+        <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-tinta-suave">
+          <p>
+            {day === null
+              ? 'Nenhuma execução encontrada com esses filtros.'
+              : emptyDay}
+          </p>
+          {(day !== null || period !== 'all' || frequency !== 'all') && (
+            <button
+              type="button"
+              onClick={showAll}
+              className={secondaryButtonClass}
+            >
+              Ver tudo
+            </button>
+          )}
+        </div>
       ) : (
         <ExecutionHistory
           executions={filtered}

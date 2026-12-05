@@ -3,7 +3,10 @@
 // sai de contas de data feitas aqui (Intl e texto), nunca de matchesPeriod nem de localDayKey do app.
 // 1) estado inicial; 2) cada chip de Período × cada Frequência (25 combinações): quais registros aparecem; 3) a Frequência
 // filtra pelo snapshot (taskFrequencyAtTime), não pela frequência atual da tarefa; 4) mensagem de lista vazia;
-// 5) o registro aberto não aparece; 6) o estado fica só na tela (URL sem query; ir à Lista e voltar reinicia).
+// 5) o registro aberto não aparece; 6) o estado fica na memória do navegador (B1: localStorage), não na URL: ir à Lista e voltar,
+// ou recarregar, devolve Período e Frequência; o ?dia= manda e nunca é gravado; valor inválido ou storage com erro cai nos padrões;
+// "Ver tudo" na lista vazia com filtro; a Frequência fora de "Todas" aparece marcada como chip ativo. (Antes do B1 este item
+// afirmava o contrário, "voltar ao Histórico pela aba reinicia": mudou de propósito.)
 // Uso: node --env-file=backend/.env tests/telas/historico-filtros.mjs
 import { API, APP, CHROME } from '../config.mjs'
 import { apiFetch, launch } from '../sessao.mjs'
@@ -108,8 +111,42 @@ try {
     await pause(60)
   }
 
+  const KEY = 'studyflow:historico-filtros'
+  const stored = () => page.evaluate((k) => localStorage.getItem(k), KEY)
+  const storedObj = async () => { const raw = await stored(); try { return JSON.parse(raw) } catch { return raw } }
+  const setStored = (value) => page.evaluate((k, v) => (v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v)), KEY, value)
+  const pageErrors = []
+  page.on('pageerror', (error) => pageErrors.push(String(error)))
+  // Fotografa o que os controles mostram a CADA mudança da página: o padrão não pode aparecer antes do lembrado
+  await page.evaluateOnNewDocument(() => {
+    window.__seen = []
+    new MutationObserver(() => {
+      const g = document.querySelector('[role="group"][aria-label="Período"]')
+      if (!g) return
+      window.__seen.push([...g.querySelectorAll('button[aria-pressed="true"]')].map((b) => b.textContent.trim()).join('+') + '/' + (document.querySelector('select[aria-label="Frequência"]')?.value ?? '?'))
+    }).observe(document, { childList: true, subtree: true, attributes: true })
+    // sessionStorage guarda a chave de "bloquear o localStorage" (assim ela sobrevive à navegação)
+    if (sessionStorage.getItem('__blockLS')) {
+      const fail = () => { throw new DOMException('bloqueado', 'SecurityError') }
+      const { getItem, setItem, removeItem } = Storage.prototype
+      Storage.prototype.getItem = function (k) { return this === localStorage ? fail() : getItem.call(this, k) }
+      Storage.prototype.setItem = function (k, v) { return this === localStorage ? fail() : setItem.call(this, k, v) }
+      Storage.prototype.removeItem = function (k) { return this === localStorage ? fail() : removeItem.call(this, k) }
+    }
+  })
+  const seen = async () => [...new Set(await page.evaluate(() => window.__seen))]
+  // O marcador do seletor de Frequência: fundo e cor do texto do que se vê (o <span> que envolve o <select>)
+  const marker = () => page.evaluate(() => {
+    const el = document.querySelector('select[aria-label="Frequência"]').parentElement
+    const cs = getComputedStyle(el)
+    const chip = [...document.querySelectorAll('[role="group"][aria-label="Período"] button[aria-pressed="true"]')][0]
+    const cc = chip ? getComputedStyle(chip) : null
+    return { bg: cs.backgroundColor, color: cs.color, radius: cs.borderTopLeftRadius, chipBg: cc?.backgroundColor ?? null, chipColor: cc?.color ?? null }
+  })
+
   // ---------- 1. estado inicial
   await open()
+  check('B1: só abrir o Histórico não grava nada na memória', (await stored()) === null, String(await stored()))
   let s = await state()
   check('os 5 chips de Período, na ordem', s.chips.join('|') === 'Tudo|Hoje|7 dias|Este mês|Este ano', s.chips.join('|'))
   check('estado inicial: "Tudo" marcado e só ele', s.pressed.join('|') === 'Tudo', s.pressed.join('|'))
@@ -152,14 +189,133 @@ try {
   s = await state()
   check('Frequência "Semanal" mostra os dois registros com snapshot semanal, mesmo com a tarefa em outra frequência', s.titles.join('|') === ['hf 200 dias', 'hf ontem 23:30'].join('|'), s.titles.join('|'))
 
-  // ---------- 4. a URL não muda com os filtros; ir à Lista e voltar reinicia
+  // ---------- 4. a URL não muda com os filtros; o escolhido é lembrado (B1)
   check('depois de mexer nos filtros, a URL continua sem query', (await state()).where === '/historico')
+  await pickPeriod('7 dias')
+  await pickFrequency('weekly')
+  check('a memória guarda Período e Frequência (e só eles)', JSON.stringify(await storedObj()) === JSON.stringify({ period: '7d', frequency: 'weekly' }), await stored())
+  const want7w = expectedTitles('7d', 'weekly').join('|')
   await page.evaluate(() => [...document.querySelectorAll('nav a')].find((a) => a.textContent.trim() === 'Lista').click())
   await pause(300)
   await page.evaluate(() => [...document.querySelectorAll('nav a')].find((a) => a.textContent.trim() === 'Histórico').click())
   await page.waitForSelector('main article')
   s = await state()
-  check('voltar ao Histórico pela aba reinicia: "Tudo" e "Todas"', s.pressed.join('|') === 'Tudo' && s.frequency === 'all', `${s.pressed} / ${s.frequency}`)
+  check('voltar ao Histórico pela aba: "7 dias" e "Semanal" continuam, com os registros esperados', s.pressed.join('|') === '7 dias' && s.frequency === 'weekly' && s.titles.join('|') === want7w, `${s.pressed} / ${s.frequency} / ${s.titles}`)
+  check('voltar pela aba não mexe na URL', s.where === '/historico', s.where)
+  await page.reload({ waitUntil: 'networkidle0' })
+  await page.waitForSelector('main article')
+  s = await state()
+  check('recarregar a página: "7 dias" e "Semanal" continuam', s.pressed.join('|') === '7 dias' && s.frequency === 'weekly' && s.titles.join('|') === want7w, `${s.pressed} / ${s.frequency}`)
+  check('o 1º quadro já sai com o lembrado: nenhum instante mostrou o padrão (Tudo / Todas)', (await seen()).join(',') === '7 dias/weekly', (await seen()).join(','))
+
+  // A URL manda: o ?dia= vale sobre o Período lembrado, a Frequência lembrada continua, e nada é gravado
+  const before = await stored()
+  await page.goto(`${APP}/historico?dia=${todayKey}`, { waitUntil: 'networkidle0' })
+  await pause(300)
+  s = await page.evaluate(() => ({
+    pressed: [...document.querySelectorAll('[role="group"][aria-label="Período"] button')].filter((b) => b.getAttribute('aria-pressed') === 'true').length,
+    frequency: document.querySelector('select[aria-label="Frequência"]').value,
+    dayRow: !!document.querySelector('button[aria-label="Limpar filtro do dia"]'),
+    titles: [...document.querySelectorAll('main article h4')].map((h) => h.textContent.trim()).sort().join('|'),
+  }))
+  check('?dia= com memória: nenhum chip de Período marcado, Frequência lembrada, linha do dia aparece', s.pressed === 0 && s.frequency === 'weekly' && s.dayRow, JSON.stringify(s))
+  check('?dia= com memória: só o que é do dia e da Frequência lembrada', s.titles === RECORDS.filter((r) => r.day === todayKey && r.frequency === 'weekly').map((r) => r.title).sort().join('|'), s.titles)
+  check('?dia= não grava nada (a memória fica como estava)', (await stored()) === before, `${before} → ${await stored()}`)
+  await page.evaluate(() => document.querySelector('button[aria-label="Limpar filtro do dia"]').click())
+  await pause(200)
+  s = await state()
+  check('Limpar só tira o dia: o Período lembrado ("7 dias") volta a valer', s.pressed.join('|') === '7 dias' && s.where === '/historico', `${s.pressed} ${s.where}`)
+  check('Limpar não grava nada', (await stored()) === before, `${before} → ${await stored()}`)
+  await page.goto(`${APP}/historico?dia=${todayKey}`, { waitUntil: 'networkidle0' })
+  await pause(300)
+  await pickPeriod('Tudo')
+  s = await state()
+  check('chip "Tudo" com ?dia= tira o dia e marca Tudo', s.pressed.join('|') === 'Tudo' && s.where === '/historico', `${s.pressed} ${s.where}`)
+  check('o chip "Tudo" é lembrado (Período volta ao padrão na memória, Frequência fica)', JSON.stringify(await storedObj()) === JSON.stringify({ period: 'all', frequency: 'weekly' }), await stored())
+  await page.reload({ waitUntil: 'networkidle0' })
+  await page.waitForSelector('main article')
+  s = await state()
+  check('depois de "Tudo", recarregar mostra Tudo e a Frequência lembrada', s.pressed.join('|') === 'Tudo' && s.frequency === 'weekly', `${s.pressed} / ${s.frequency}`)
+
+  // Memória com lixo ou com valor que deixou de existir: ignorado, campo a campo
+  for (const [name, raw, period, frequency] of [
+    ['período que não existe mais', JSON.stringify({ period: '30d', frequency: 'weekly' }), 'Tudo', 'weekly'],
+    ['frequência inventada', JSON.stringify({ period: 'today', frequency: 'yearly' }), 'Hoje', 'all'],
+    ['JSON quebrado', '{period', 'Tudo', 'all'],
+    ['só um número', '42', 'Tudo', 'all'],
+  ]) {
+    await setStored(raw)
+    await page.reload({ waitUntil: 'networkidle0' })
+    await page.waitForSelector('main article')
+    s = await state()
+    check(`memória com lixo (${name}): ${period} e ${frequency}, sem erro na tela`, s.pressed.join('|') === period && s.frequency === frequency && pageErrors.length === 0, `${s.pressed} / ${s.frequency} / ${pageErrors}`)
+  }
+
+  // localStorage que lança erro: o filtro funciona na sessão, só não persiste, e nada quebra
+  await page.evaluate(() => sessionStorage.setItem('__blockLS', '1'))
+  const consoleErrors = []
+  const onConsole = (msg) => { if (msg.type() === 'error') consoleErrors.push(msg.text()) }
+  page.on('console', onConsole)
+  await page.reload({ waitUntil: 'networkidle0' })
+  await page.waitForSelector('main article')
+  s = await state()
+  check('localStorage bloqueado: abre no padrão (Tudo, Todas) com todos os registros', s.pressed.join('|') === 'Tudo' && s.frequency === 'all' && s.titles.join('|') === expectedTitles('all', 'all').join('|'), `${s.pressed} / ${s.frequency}`)
+  await pickPeriod('Hoje')
+  await pickFrequency('daily')
+  s = await state()
+  check('localStorage bloqueado: os filtros continuam funcionando na sessão', s.pressed.join('|') === 'Hoje' && s.frequency === 'daily' && s.titles.join('|') === expectedTitles('today', 'daily').join('|'), `${s.pressed} / ${s.frequency} / ${s.titles}`)
+  check('localStorage bloqueado: nenhum erro de página nem de console', pageErrors.length === 0 && consoleErrors.length === 0, `${pageErrors} ${consoleErrors}`)
+  page.off('console', onConsole)
+  await page.evaluate(() => sessionStorage.removeItem('__blockLS'))
+  await page.reload({ waitUntil: 'networkidle0' }) // a página atual ainda está com o bloqueio
+  await setStored(null)
+
+  // O marcador da Frequência: chip ativo quando ≠ Todas, parado (sem fundo) com Todas
+  await open()
+  const marks = []
+  for (const frequency of FREQUENCIES) {
+    await pickFrequency(frequency)
+    await pickPeriod('Tudo')
+    const m = await marker()
+    const active = frequency !== 'all'
+    const isChip = m.bg === m.chipBg && m.color === m.chipColor && m.radius !== '0px'
+    const isIdle = m.bg === 'rgba(0, 0, 0, 0)'
+    if (active ? !isChip : !isIdle) marks.push(`${frequency}: ${JSON.stringify(m)}`)
+  }
+  check('seletor de Frequência: marcado como chip ativo (mesmo fundo e cor do chip marcado) com ≠ Todas, e sem marca com Todas', marks.length === 0, marks.slice(0, 2).join(' || '))
+
+  // "Ver tudo": só na lista vazia com filtro, devolve os padrões e grava
+  await open()
+  await pickPeriod('Hoje')
+  await pickFrequency('monthly')
+  const verTudo = () => page.evaluate(() => {
+    const b = [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Ver tudo')
+    return b ? { h: Math.round(b.getBoundingClientRect().height) } : null
+  })
+  s = await state()
+  const vt = await verTudo()
+  check('lista vazia com filtro: aparece a mensagem e o botão "Ver tudo" de pelo menos 44 px', s.empty && vt !== null && vt.h >= 44, JSON.stringify({ empty: s.empty, vt }))
+  await pickPeriod('7 dias')
+  await pickFrequency('all')
+  check('lista com registros: o botão "Ver tudo" não existe', (await verTudo()) === null)
+  await pickPeriod('Hoje')
+  await pickFrequency('monthly')
+  await page.evaluate(() => [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Ver tudo').click())
+  await pause(200)
+  s = await state()
+  check('"Ver tudo": Tudo e Todas, todos os registros, mensagem e botão somem', s.pressed.join('|') === 'Tudo' && s.frequency === 'all' && s.titles.join('|') === expectedTitles('all', 'all').join('|') && !s.empty && (await verTudo()) === null, `${s.pressed} / ${s.frequency} / ${s.empty}`)
+  check('"Ver tudo" grava os padrões', JSON.stringify(await storedObj()) === JSON.stringify({ period: 'all', frequency: 'all' }), await stored())
+  check('"Ver tudo": o foco vai ao chip "Tudo"', await page.evaluate(() => document.activeElement?.textContent?.trim() === 'Tudo'), await page.evaluate(() => document.activeElement?.textContent))
+  // com dia sem registro
+  const emptyDayKey = addDays(todayKey, -3)
+  await page.goto(`${APP}/historico?dia=${emptyDayKey}`, { waitUntil: 'networkidle0' })
+  await pause(300)
+  check('dia sem registro: a mensagem do dia traz o botão "Ver tudo"', (await verTudo()) !== null)
+  await page.evaluate(() => [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Ver tudo').click())
+  await pause(200)
+  s = await state()
+  check('"Ver tudo" com um dia: tira o ?dia= e mostra tudo', s.where === '/historico' && s.pressed.join('|') === 'Tudo' && s.titles.join('|') === expectedTitles('all', 'all').join('|'), `${s.where} ${s.pressed}`)
+  await setStored(null)
 
   // ---------- 5. mensagem com a lista toda vazia
   bodies['/api/executions'] = []
@@ -167,6 +323,11 @@ try {
   await pause(300)
   s = await state()
   check('sem nenhum registro, a mensagem de lista vazia aparece e não há cartões', s.empty && s.cards === 0, JSON.stringify({ empty: s.empty, cards: s.cards }))
+  check('sem registro e sem filtro: não há botão "Ver tudo" (não resolveria nada)', (await verTudo()) === null)
+  await setStored(JSON.stringify({ period: 'all', frequency: 'weekly' }))
+  await page.reload({ waitUntil: 'networkidle0' })
+  await pause(300)
+  check('sem registro e com uma Frequência lembrada: o botão "Ver tudo" aparece', (await verTudo()) !== null)
 
   check('nada foi gravado (todo pedido que não é de leitura foi abortado, e nenhum saiu)', writes.length === 0, writes.join(' | '))
 } finally {

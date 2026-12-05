@@ -62,6 +62,8 @@ try {
   browser = await launch({ executablePath: CHROME, ignoreDefaultArgs: ['--hide-scrollbars'] })
   const page = await browser.newPage()
   page.setDefaultTimeout(10000)
+  // B1: o Histórico lembra Período e Frequência; aqui isso atrapalharia (cada visita precisa começar no padrão). A memória em si é testada na historico-filtros
+  await page.evaluateOnNewDocument(() => localStorage.removeItem('studyflow:historico-filtros'))
   await page.emulateTimezone(TZ)
   await page.setViewport({ width: 390, height: 1000 })
   const writes = []
