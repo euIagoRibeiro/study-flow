@@ -7,7 +7,7 @@
 //  - na horizontal NÃO há extensão (1 px à esquerda da borda e à direita não é o chip: o vão de 6 px entre chips é vão);
 // e para cada grupo:
 //  - o rolável não ganha rolagem vertical (a área extra cabe no respiro do anel de foco);
-//  - EXCEÇÃO: na Lista, o seletor "Frequência" tem o próprio alvo de 44 px, a 6 px dos chips: os dois alvos invisíveis se tocam e os
+//  - EXCEÇÃO: na Lista o seletor "Frequência" tem o próprio alvo de 44 px, a 6 px dos chips: os dois alvos invisíveis se tocam e os
 //    2 últimos px de baixo do chip ficam com o seletor (o chip fica com 42 px ali; ninguém fica sem alvo). Medido, não escondido;
 //  - nenhum elemento interativo vizinho (a até 12 px do grupo) tem ponto de toque que caia num chip do grupo.
 // "Bateria que não acha o que medir tem que falhar": cada tela precisa trazer seu grupo, com chips, e os vizinhos achados
@@ -35,16 +35,18 @@ const measureGroup = (label) => page => page.evaluate(async (label) => {
   const chips = [...group.querySelectorAll('button[aria-pressed]')]
   const isInteractive = (el) => el.matches('button, a[href], select, input, textarea, [role="button"], summary')
   const hitChip = (x, y) => document.elementFromPoint(x, y)?.closest('button[aria-pressed]') ?? null
-  const result = { group: true, scrollerOverflowY: group.scrollHeight - group.clientHeight, chips: [], neighbors: 0, neighborHits: [] }
+  // Respiro à esquerda do rolável antes de qualquer rolagem: sem o botão do A1 (todas as telas menos o Histórico) é o de sempre (16 px no celular, 4 no desktop)
+  const padLeft = parseFloat(getComputedStyle(group).paddingLeft)
+  const result = { group: true, scrollerOverflowY: group.scrollHeight - group.clientHeight, chips: [], neighbors: 0, neighborHits: [], padLeft, leadingWrap: group.parentElement?.classList.contains('min-w-0') === true }
 
-  // Vizinhos: interativos fora do grupo a até 12 px dele (na vertical), com sobreposição horizontal
+  // Vizinhos: interativos fora do grupo a até 12 px dele, na vertical e na horizontal (A1: o ícone do Calendário fica ao lado, a 6 px)
   group.scrollIntoView({ block: 'center', inline: 'nearest' })
   const g = group.getBoundingClientRect()
   const near = [...document.querySelectorAll('button, a[href], select, input, textarea, [role="button"], summary')]
     .filter((el) => !group.contains(el) && isInteractive(el))
     .filter((el) => {
       const r = el.getBoundingClientRect()
-      return r.width > 0 && r.height > 0 && r.bottom > g.top - 12 && r.top < g.bottom + 12 && r.right > g.left && r.left < g.right
+      return r.width > 0 && r.height > 0 && r.bottom > g.top - 12 && r.top < g.bottom + 12 && r.right > g.left - 12 && r.left < g.right + 12
     })
   result.neighbors = near.length
 
@@ -117,6 +119,8 @@ try {
       const m = await measureGroup(label)(page)
       check(m?.group === true, `${t}: grupo "${label}" não achado`)
       if (!m) continue
+      if (name !== 'Histórico') check(m.padLeft === (width < 640 ? 16 : 4), `${t}: o grupo "${label}" mudou de respiro à esquerda (${m.padLeft}px): a mudança do A1 não pode alterar telas sem o botão`)
+      if (name !== 'Histórico') check(m.leadingWrap === false, `${t}: o grupo "${label}" ganhou o embrulho do botão à esquerda: sem o botão o DOM tem que ser o de antes`)
       check(m.chips.length >= 3, `${t}: só ${m.chips.length} chips no grupo "${label}"`)
       check(m.scrollerOverflowY <= 0.5, `${t}: o rolável ganhou rolagem vertical (${m.scrollerOverflowY}px)`)
       neighborsTotal += m.neighbors

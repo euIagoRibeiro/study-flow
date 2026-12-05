@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { focusRing, touchAreaY44 } from '../styles'
 import { ChevronDownIcon } from './icons'
 
@@ -15,6 +15,8 @@ function FilterChips<T extends string>(props: {
   options: ChipOption<T>[]
   value: T | null // null: nenhum chip marcado (outro filtro está valendo no lugar)
   onChange: (value: T) => void
+  // Botão fixo à esquerda, fora da faixa que rola (o calendário do Histórico). Sem ele o DOM é o de sempre
+  leading?: ReactNode
 }) {
   const scrollerRef = useRef<HTMLDivElement>(null)
   const rowRef = useRef<HTMLDivElement>(null)
@@ -65,13 +67,8 @@ function FilterChips<T extends string>(props: {
   const arrowButton =
     'flex h-8 w-8 items-center justify-center rounded-full border border-tinta-suave/40 bg-superficie text-tinta-suave hover:text-tinta'
 
-  return (
-    // -mx-4 no celular: a linha rola até a borda da tela, sem cortar no gutter.
-    // No desktop, -mx-1 com o px-1 de dentro: folga pro anel de foco do 1º e
-    // do último chip, e o degradê das setas acompanha a borda (no embrulho,
-    // não no rolável: senão 4px do chip cortado apareciam além do degradê). As
-    // setas ganham o mesmo 1 por dentro e ficam na borda da coluna, como antes
-    <div className="relative -mx-4 sm:-mx-1">
+  const strip = (
+    <>
       {/* Sem barra (o chip cortado na borda já mostra que tem mais).
           py-1/-my-1: folga pro anel de foco, que o overflow cortaria (na
           horizontal, o px-1 daqui com o -mx-1 do embrulho) */}
@@ -79,7 +76,9 @@ function FilterChips<T extends string>(props: {
         ref={scrollerRef}
         role="group"
         aria-label={props.label}
-        className="-my-1 overflow-x-auto px-4 py-1 [scrollbar-width:none] sm:px-1 [&::-webkit-scrollbar]:hidden"
+        className={`-my-1 overflow-x-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden ${
+          props.leading ? 'pr-4 pl-1 sm:pr-1' : 'px-4 sm:px-1'
+        }`}
       >
         <div ref={rowRef} className="flex w-max gap-1.5">
           {props.options.map((option) => {
@@ -109,7 +108,7 @@ function FilterChips<T extends string>(props: {
       </div>
       {hidden.left && (
         <div
-          className={`${arrowClass} left-0 bg-linear-to-r from-papel from-75% to-transparent pr-3 pl-4 pointer-fine:flex sm:pl-1`}
+          className={`${arrowClass} left-0 bg-linear-to-r from-papel from-75% to-transparent pr-3 pointer-fine:flex ${props.leading ? 'pl-1' : 'pl-4 sm:pl-1'}`}
         >
           <button
             type="button"
@@ -137,8 +136,29 @@ function FilterChips<T extends string>(props: {
           </button>
         </div>
       )}
-    </div>
+    </>
   )
+
+  // -mx-4 no celular: a linha rola até a borda da tela, sem cortar no gutter.
+  // No desktop, -mx-1 com o px-1 de dentro: folga pro anel de foco do 1º e
+  // do último chip, e o degradê das setas acompanha a borda (no embrulho,
+  // não no rolável: senão 4px do chip cortado apareciam além do degradê). As
+  // setas ganham o mesmo 1 por dentro e ficam na borda da coluna, como antes.
+  // Com o botão à esquerda: ele fica na borda da coluna e a faixa segue até a
+  // borda da tela; o pr-0.5 dele + o pl-1 da faixa fazem o vão de 6px; z-20 pra área de
+  // toque dele ganhar da faixa (que vem depois no DOM e também é `relative`); mb-0.5 soma 2px ao vão de baixo (8px em vez de 6px) pra o alvo de 44px dos chips não
+  // dividir os 2px de baixo com o seletor Frequência
+  if (props.leading) {
+    return (
+      <div className="-mx-4 mb-0.5 flex items-center sm:-mx-1">
+        <div className="relative z-20 shrink-0 pr-0.5 pl-4 sm:pl-1">
+          {props.leading}
+        </div>
+        <div className="relative min-w-0 flex-1">{strip}</div>
+      </div>
+    )
+  }
+  return <div className="relative -mx-4 sm:-mx-1">{strip}</div>
 }
 
 export default FilterChips

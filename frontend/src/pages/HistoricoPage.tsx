@@ -4,6 +4,7 @@ import { countByDay, isDayKey, parseDayKey } from '../calendar'
 import ExecutionHistory from '../components/ExecutionHistory'
 import FilterChips, { type ChipOption } from '../components/FilterChips'
 import HistoryCalendar from '../components/HistoryCalendar'
+import { CalendarIcon } from '../components/icons'
 import FrequencySelect, {
   type FrequencyFilter,
 } from '../components/FrequencySelect'
@@ -13,7 +14,7 @@ import {
   matchesPeriod,
   type PeriodFilter,
 } from '../dates'
-import { focusRing, secondaryButtonClass } from '../styles'
+import { focusRing, touchArea44 } from '../styles'
 import type {
   Measure,
   Selection,
@@ -162,21 +163,29 @@ function HistoricoPage(props: {
           label="Período"
           options={periodOptions}
           value={day === null ? period : null}
+          leading={
+            <button
+              ref={calendarButton}
+              type="button"
+              aria-label="Calendário"
+              title="Calendário"
+              aria-expanded={calendarOpen}
+              aria-controls={calendarOpen ? calendarId : undefined}
+              onClick={() => setCalendarOpen((open) => !open)}
+              className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full border ${touchArea44} ${focusRing} ${
+                day !== null
+                  ? 'border-tinta bg-tinta text-papel'
+                  : 'border-tinta-suave/40 text-tinta-suave hover:text-tinta'
+              }`}
+            >
+              <CalendarIcon />
+            </button>
+          }
           onChange={(value) => {
             setPeriod(value)
             dropDayParam()
           }}
         />
-        <button
-          ref={calendarButton}
-          type="button"
-          aria-expanded={calendarOpen}
-          aria-controls={calendarOpen ? calendarId : undefined}
-          onClick={() => setCalendarOpen((open) => !open)}
-          className={`self-start ${secondaryButtonClass}`}
-        >
-          Calendário
-        </button>
         {calendarOpen && (
           <div id={calendarId}>
             <HistoryCalendar

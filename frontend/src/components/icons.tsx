@@ -90,6 +90,22 @@ export function MoonIcon() {
   )
 }
 
+export function CalendarIcon() {
+  return (
+    <svg {...commonProps}>
+      <rect x="3.5" y="5" width="17" height="15.5" rx="2.5" />
+      <path d="M3.5 10h17M8 3v4M16 3v4" />
+      <g fill="currentColor" stroke="none">
+        <circle cx="8" cy="14" r="1" />
+        <circle cx="12" cy="14" r="1" />
+        <circle cx="16" cy="14" r="1" />
+        <circle cx="8" cy="17.3" r="1" />
+        <circle cx="12" cy="17.3" r="1" />
+      </g>
+    </svg>
+  )
+}
+
 export function ChevronDownIcon(props: { className?: string }) {
   return (
     <svg {...commonProps} className={props.className ?? 'h-4 w-4'}>

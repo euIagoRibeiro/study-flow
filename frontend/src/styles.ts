@@ -6,6 +6,9 @@ export const focusRing =
 export const touchAreaY44 =
   'relative after:absolute after:inset-x-0 after:-inset-y-[5px]'
 
+// O mesmo, nos dois eixos (botão só de ícone ao lado dos chips): 4px além da borda em cada lado. O vão de 6px até o vizinho deixa 2px livres
+export const touchArea44 = 'relative after:absolute after:-inset-[5px]'
+
 // <a> não centraliza sozinho como <button> — precisa ser explícito
 const centered = 'flex items-center justify-center'
 

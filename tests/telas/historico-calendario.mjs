@@ -1,4 +1,4 @@
-// Histórico: calendário (commit C3). Botão "Calendário" inline (fora da faixa de chips), grade com UMA célula tabulável
+// Histórico: calendário (commit C3; A1: botão só com ícone, aria-label "Calendário", à esquerda dos chips e fora da faixa deles), grade com UMA célula tabulável
 // (roving tabindex), rótulo do dia com a contagem, dias sem registro com aria-disabled (o foco passa por eles), setas por
 // TODOS os dias, PageUp/PageDown por mês, Home/End pela semana (segunda a domingo), limites de mês entre o primeiro registro e
 // o mês atual, Escape, escolher um dia (push no ?dia=; o dia já ativo só fecha), marcadores só pela Frequência. Sem pausa fixa:
@@ -78,13 +78,13 @@ try {
   const frames = () => page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
   const open = async (query = '') => {
     await page.goto(`${APP}/historico${query}`, { waitUntil: 'networkidle0' })
-    await until(() => [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Calendário'))
+    await until(() => !!document.querySelector('button[aria-label="Calendário"]'))
   }
-  const toggle = () => page.evaluate(() => [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === 'Calendário').click())
+  const toggle = () => page.evaluate(() => document.querySelector('button[aria-label="Calendário"]').click())
   const openCalendar = async (query = '') => { await open(query); await toggle(); await until(() => document.querySelector('[role="grid"]') && document.activeElement?.dataset?.day) }
   const state = () => page.evaluate(() => {
     const grid = document.querySelector('[role="grid"]')
-    const btn = [...document.querySelectorAll('main button')].find((b) => b.textContent.trim() === 'Calendário')
+    const btn = document.querySelector('button[aria-label="Calendário"]')
     const cells = grid ? [...grid.querySelectorAll('[data-day]')] : []
     const titleEl = grid ? document.getElementById(grid.getAttribute('aria-labelledby')) : null
     const nav = (label) => document.querySelector(`button[aria-label="${label}"]`)
@@ -123,7 +123,23 @@ try {
   await toggle()
   await until(() => !document.querySelector('[role="grid"]'))
   s = await state()
-  check('o botão fecha o calendário (aria-expanded false)', s.expanded === 'false' && !s.open)
+  check('o botão fecha o calendário (aria-expanded false, sem aria-controls)', s.expanded === 'false' && !s.open && s.controls === null, `${s.expanded} ${s.controls}`)
+  // A1: um só botão, sem texto visível, e marcado como chip ativo só com ?dia= (aí nenhum chip de Período fica marcado)
+  const icon = () => page.evaluate(() => {
+    const all = [...document.querySelectorAll('button')].filter((b) => (b.getAttribute('aria-label') ?? b.textContent.trim()) === 'Calendário')
+    return { n: all.length, text: all[0]?.textContent.trim(), active: all[0]?.classList.contains('bg-tinta'), pressedChips: document.querySelectorAll('[role="group"][aria-label="Período"] button[aria-pressed="true"]').length, svgHidden: all[0]?.querySelector('svg')?.getAttribute('aria-hidden') }
+  })
+  let ic = await icon()
+  check('A1: um só botão "Calendário", sem texto visível, ícone aria-hidden, em repouso e com um chip de Período marcado', ic.n === 1 && ic.text === '' && ic.svgHidden === 'true' && ic.active === false && ic.pressedChips === 1, JSON.stringify(ic))
+  await open(`?dia=${keyOf(real[0].completedAt)}`)
+  ic = await icon()
+  check('A1: com ?dia= o botão fica marcado como chip ativo e nenhum chip de Período fica marcado', ic.active === true && ic.pressedChips === 0, JSON.stringify(ic))
+  await open()
+  await toggle()
+  await until(() => document.querySelector('[role="grid"]'))
+  ic = await icon()
+  check('A1: aberto sem ?dia= o botão NÃO fica ativo só por estar aberto', ic.active === false && ic.pressedChips === 1, JSON.stringify(ic))
+  await open()
 
   // ---------- 2. marcadores e rótulos com os dados reais: contagem por Intl, só pela Frequência (não pelo Período)
   const realCount = (key, frequency = 'all') => real.filter((e) => keyOf(e.completedAt) === key && (frequency === 'all' || e.taskFrequencyAtTime === frequency)).length
@@ -252,7 +268,7 @@ try {
   const histBefore = (await state()).histLen
   await clickDay(first0)
   await until((k) => location.search === `?dia=${k}`, first0)
-  await until(() => !document.querySelector('[role="grid"]') && document.activeElement?.textContent.trim() === 'Calendário')
+  await until(() => !document.querySelector('[role="grid"]') && document.activeElement?.getAttribute('aria-label') === 'Calendário')
   s = await state()
   check('escolher um dia: ?dia= na URL, calendário fechado, foco no botão, e é uma entrada nova no histórico (push)', s.where === `/historico?dia=${first0}` && !s.open && s.focusOnButton && s.histLen === histBefore + 1, `${s.where} ${s.open} ${s.histLen}/${histBefore}`)
   await page.goBack()
@@ -262,7 +278,7 @@ try {
   await openCalendar(`?dia=${first0}`)
   const lenActive = (await state()).histLen
   await clickDay(first0)
-  await until(() => !document.querySelector('[role="grid"]') && document.activeElement?.textContent.trim() === 'Calendário')
+  await until(() => !document.querySelector('[role="grid"]') && document.activeElement?.getAttribute('aria-label') === 'Calendário')
   s = await state()
   check('escolher o dia que já está ativo: fecha, foco no botão e a URL NÃO muda (sem entrada nova no histórico)', s.where === `/historico?dia=${first0}` && s.focusOnButton && s.histLen === lenActive, `${s.where} ${s.histLen}/${lenActive}`)
   await openCalendar(`?dia=${first0}`)
@@ -307,7 +323,7 @@ try {
   check('Tab sai da grade sem fechar o calendário', s.open && s.focused === null)
   await page.evaluate(() => document.querySelector('[data-roving="true"]').focus())
   await press('Escape')
-  await until(() => !document.querySelector('[role="grid"]') && document.activeElement?.textContent.trim() === 'Calendário')
+  await until(() => !document.querySelector('[role="grid"]') && document.activeElement?.getAttribute('aria-label') === 'Calendário')
   s = await state()
   check('Escape: fecha, devolve o foco ao botão e a URL não muda', !s.open && s.focusOnButton && s.expanded === 'false' && s.where === `/historico?dia=${first0}`, s.where)
 
