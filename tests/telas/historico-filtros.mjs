@@ -64,6 +64,13 @@ const inPeriod = {
 }
 const PERIODS = [['Tudo', 'all'], ['Hoje', 'today'], ['7 dias', '7d'], ['Este mês', 'month'], ['Este ano', 'year']]
 const FREQUENCIES = ['all', 'none', 'daily', 'weekly', 'monthly']
+// A frase da lista vazia, pela regra de gramática (independente do app): Período + Frequência, ou a de sempre sem filtro
+const PERIOD_WORDS = { all: null, today: 'hoje', '7d': 'nos últimos 7 dias', month: 'neste mês', year: 'neste ano' }
+const FREQUENCY_WORDS = { all: null, none: 'sem frequência', daily: 'com frequência diária', weekly: 'com frequência semanal', monthly: 'com frequência mensal' }
+const emptyPhrase = (period, frequency) => {
+  const parts = [PERIOD_WORDS[period], FREQUENCY_WORDS[frequency]].filter(Boolean)
+  return parts.length === 0 ? 'Nenhuma execução encontrada com esses filtros.' : `Nenhum registro ${parts.join(' ')}.`
+}
 const expectedTitles = (period, frequency) =>
   RECORDS.filter((r) => inPeriod[period](r.day) && (frequency === 'all' || r.frequency === frequency)).map((r) => r.title).sort()
 
@@ -97,7 +104,9 @@ try {
       .filter((b) => b.getAttribute('aria-pressed') === 'true').map((b) => b.textContent.trim()),
     chips: [...document.querySelectorAll('[role="group"][aria-label="Período"] button')].map((b) => b.textContent.trim()),
     frequency: document.querySelector('select[aria-label="Frequência"]')?.value ?? null,
-    empty: [...document.querySelectorAll('main p')].some((p) => p.textContent.trim() === 'Nenhuma execução encontrada com esses filtros.'),
+    // a mensagem da lista vazia (o texto diz os filtros ativos: ver emptyPhrase)
+    emptyText: [...document.querySelectorAll('main p')].map((p) => p.textContent.trim()).find((t) => /^Nenhum(a execução| registro)/.test(t)) ?? null,
+    empty: [...document.querySelectorAll('main p')].some((p) => /^Nenhum(a execução| registro)/.test(p.textContent.trim())),
     where: location.pathname + location.search,
   }))
   const pickPeriod = async (label) => {
@@ -170,12 +179,13 @@ try {
       combos++
       if (now.titles.join('|') !== want.join('|')) wrong.push(`${label}+${frequency}: ${now.titles.join(',')} ≠ ${want.join(',')}`)
       if (now.empty !== (want.length === 0)) emptyWrong.push(`${label}+${frequency}: mensagem ${now.empty}, esperado ${want.length === 0}`)
+      if (want.length === 0 && now.emptyText !== emptyPhrase(period, frequency)) emptyWrong.push(`${label}+${frequency}: texto "${now.emptyText}", esperado "${emptyPhrase(period, frequency)}"`)
       if (now.pressed.join('|') !== label || now.frequency !== frequency) wrong.push(`${label}+${frequency}: marcas ${now.pressed} / ${now.frequency}`)
     }
   }
   check('as 25 combinações de Período × Frequência percorridas', combos === 25, `${combos}`)
   check('cada combinação mostra exatamente os registros esperados (e as marcas dos controles acompanham)', wrong.length === 0, wrong.slice(0, 3).join(' || '))
-  check('a mensagem de lista vazia aparece quando não há registro, e só então', emptyWrong.length === 0, emptyWrong.slice(0, 3).join(' || '))
+  check('a mensagem de lista vazia aparece quando não há registro, e só então, e diz os filtros ativos com a gramática certa', emptyWrong.length === 0, emptyWrong.slice(0, 3).join(' || '))
   const emptyCombos = PERIODS.flatMap(([, period]) => FREQUENCIES.filter((f) => expectedTitles(period, f).length === 0).map((f) => `${period}+${f}`))
   check('pelo menos uma combinação vazia e uma cheia foram exercitadas', emptyCombos.length > 0 && emptyCombos.length < 25, emptyCombos.join(','))
 
@@ -311,6 +321,7 @@ try {
   await page.goto(`${APP}/historico?dia=${emptyDayKey}`, { waitUntil: 'networkidle0' })
   await pause(300)
   check('dia sem registro: a mensagem do dia traz o botão "Ver tudo"', (await verTudo()) !== null)
+  check('dia sem registro: a frase é "Nenhum registro em <dia>.", sem Frequência nem Período', /^Nenhum registro em [^,]+, [^.]+\.$/.test((await state()).emptyText ?? '') && !(await state()).emptyText.includes('frequência'), (await state()).emptyText)
   await page.evaluate(() => [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Ver tudo').click())
   await pause(200)
   s = await state()
@@ -324,10 +335,12 @@ try {
   s = await state()
   check('sem nenhum registro, a mensagem de lista vazia aparece e não há cartões', s.empty && s.cards === 0, JSON.stringify({ empty: s.empty, cards: s.cards }))
   check('sem registro e sem filtro: não há botão "Ver tudo" (não resolveria nada)', (await verTudo()) === null)
+  check('sem registro e sem filtro: a frase de sempre', s.emptyText === 'Nenhuma execução encontrada com esses filtros.', s.emptyText)
   await setStored(JSON.stringify({ period: 'all', frequency: 'weekly' }))
   await page.reload({ waitUntil: 'networkidle0' })
   await pause(300)
   check('sem registro e com uma Frequência lembrada: o botão "Ver tudo" aparece', (await verTudo()) !== null)
+  check('sem registro e com uma Frequência lembrada: a frase diz a Frequência', (await state()).emptyText === 'Nenhum registro com frequência semanal.', (await state()).emptyText)
 
   check('nada foi gravado (todo pedido que não é de leitura foi abortado, e nenhum saiu)', writes.length === 0, writes.join(' | '))
 } finally {

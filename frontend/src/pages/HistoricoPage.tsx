@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { countByDay, isDayKey, parseDayKey } from '../calendar'
 import ExecutionHistory from '../components/ExecutionHistory'
+import { emptyHistoryMessage } from '../emptyMessage'
 import FilterChips, { type ChipOption } from '../components/FilterChips'
 import HistoryCalendar from '../components/HistoryCalendar'
 import { CalendarIcon } from '../components/icons'
@@ -177,9 +178,12 @@ function HistoricoPage(props: {
   }, [cleared])
 
   const when = day === null ? '' : dayText(day)
-  const emptyDay = `Nenhum registro ${
-    when === 'hoje' || when === 'ontem' ? when : `em ${when}`
-  }${frequency === 'all' ? '' : ' com essa frequência'}.`
+  // A lista vazia diz quais filtros estão ativos (o dia substitui o Período)
+  const emptyText = emptyHistoryMessage({
+    day: day === null ? null : when,
+    period,
+    frequency,
+  })
 
   return (
     <div className="flex flex-col gap-6">
@@ -253,11 +257,7 @@ function HistoricoPage(props: {
       </div>
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-tinta-suave">
-          <p>
-            {day === null
-              ? 'Nenhuma execução encontrada com esses filtros.'
-              : emptyDay}
-          </p>
+          <p>{emptyText}</p>
           {(day !== null || period !== 'all' || frequency !== 'all') && (
             <button
               type="button"

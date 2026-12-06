@@ -53,7 +53,9 @@ const measureVerTudo = (page) => page.evaluate(`(() => {
   b.scrollIntoView({ block: 'center' })
   const r = b.getBoundingClientRect()
   const vw = document.documentElement.clientWidth
-  return { count: all.length, h: r.height, w: r.width, inside: r.left >= 0 && r.right <= vw && r.top >= 0 && r.bottom <= innerHeight,
+  const msgEl = b.parentElement.querySelector('p')
+  const mr = msgEl.getBoundingClientRect()
+  return { count: all.length, msg: msgEl.textContent.trim(), msgInside: mr.left >= 0 && mr.right <= vw + 0.5, h: r.height, w: r.width, inside: r.left >= 0 && r.right <= vw && r.top >= 0 && r.bottom <= innerHeight,
     contrast: contrast(solid(getComputedStyle(b).color), backdrop(b)), overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth }
 })()`)
 
@@ -120,6 +122,9 @@ try {
         check(m.count === 1, `${tag}: botões "Ver tudo": ${m.count} (esperado 1)`)
         if (m.count !== 1) continue
         check(m.h >= 44 - 0.5, `${tag}: altura ${m.h} (esperado ≥ 44)`)
+        check(m.msgInside, `${tag}: a frase da lista vazia estoura a tela ("${m.msg}")`)
+        const want = { 'periodo-frequencia': /^Nenhum registro hoje (com|sem) frequência( \w+)?\.$/, dia: /^Nenhum registro em [^,]+, [^.]+\.$/, 'dia-e-frequencia': /^Nenhum registro em [^,]+, \S+ \S+ (com|sem) frequência( \w+)?\.$/ }[name]
+        check(want.test(m.msg) && (name !== 'dia' || !m.msg.includes('frequência')), `${tag}: a frase não diz os filtros ativos como esperado: "${m.msg}"`)
         check(m.inside, `${tag}: o botão não cabe na tela`)
         check(m.overflowX <= 0, `${tag}: rolagem lateral de ${m.overflowX}px`)
         check(m.contrast >= 4.5, `${tag}: contraste do texto ${m.contrast.toFixed(2)} (esperado ≥ 4,5)`)

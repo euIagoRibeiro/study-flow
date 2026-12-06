@@ -36,13 +36,13 @@ const groups = {
     'descricao-quebra.mjs', 'sessao-excluir.mjs', 'notas-historico.mjs', 'notas-editar.mjs', 'sessao-excluir-nota.mjs', 'nota-cronometro.mjs', 'medidas-painel.mjs', 'medidas-linhas.mjs', 'cronometro-trava.mjs', 'registrar-trava.mjs', 'historico-filtros.mjs', 'historico-dia.mjs', 'historico-calendario.mjs',
   ],
   // Funções puras do frontend (módulos sem imports): sem banco, API, seed nem navegador
-  unidade: ['medidas-texto.mjs', 'timer-erros.mjs', 'manual-campos.mjs', 'calendario.mjs', 'sessoes-nota.mjs', 'historico-filtros-memoria.mjs'],
+  unidade: ['medidas-texto.mjs', 'timer-erros.mjs', 'manual-campos.mjs', 'calendario.mjs', 'sessoes-nota.mjs', 'historico-filtros-memoria.mjs', 'historico-vazio.mjs'],
   layout: [
     'overflow.mjs', 'p4b-layout.mjs', 'a1d-layout.mjs', 'm4-layout.mjs',
     'm5-layout.mjs', 'a3d-layout.mjs', 'a3e-layout.mjs', 'a3f-layout.mjs', 'topo.mjs',
     'painel-layout.mjs', 'painel-contraste.mjs', 's4-layout.mjs', 's5-layout.mjs', 'selecao-menu-layout.mjs', 'sessao-excluir-layout.mjs', 's6-layout.mjs',
     'o3-layout.mjs', 'o4a-layout.mjs', 'o4b-layout.mjs', 'o4c-layout.mjs', 'o4d-layout.mjs', 'tempo-layout.mjs', 'o5-layout.mjs',
-    'estimativa-layout.mjs', 'entrada.mjs', 'descricao-layout.mjs', 'medidas-layout.mjs', 'medidas-linhas-layout.mjs', 'cronometro-aviso-layout.mjs', 'historico-dia-layout.mjs', 'historico-calendario-layout.mjs', 'chips-alvo.mjs', 'calendario-icone-layout.mjs', 'ver-tudo-layout.mjs', 'notas-historico-layout.mjs', 'notas-editar-layout.mjs', 'nota-cronometro-layout.mjs',
+    'estimativa-layout.mjs', 'entrada.mjs', 'descricao-layout.mjs', 'medidas-layout.mjs', 'medidas-linhas-layout.mjs', 'cronometro-aviso-layout.mjs', 'historico-dia-layout.mjs', 'historico-calendario-layout.mjs', 'chips-alvo.mjs', 'calendario-icone-layout.mjs', 'ver-tudo-layout.mjs', 'notas-historico-layout.mjs', 'notas-editar-layout.mjs', 'nota-cronometro-layout.mjs', 'executar-cabecalho-layout.mjs',
   ],
 }
 const PG_CONTAINER = process.env.PG_CONTAINER ?? 'study-flow-postgres-1'
