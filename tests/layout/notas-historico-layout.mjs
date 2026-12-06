@@ -207,6 +207,9 @@ try {
         noteOut: outside(nr),
         noteInk: nr.length, // 0 = não achou o que medir
         noteLeft: noteBox ? noteBox.left - lb.left : null,
+        // o filete: 2px na esquerda, na cor do token "linha" (a do tracejado da lista), recuo de 12px e sem enchimento embaixo
+        rule: note ? { w: parseFloat(getComputedStyle(note).borderLeftWidth), style: getComputedStyle(note).borderLeftStyle, color: getComputedStyle(note).borderLeftColor, others: ['Top', 'Right', 'Bottom'].map((s) => parseFloat(getComputedStyle(note)['border' + s + 'Width'])).some((v) => v > 0), padL: parseFloat(getComputedStyle(note).paddingLeft), padB: parseFloat(getComputedStyle(note).paddingBottom), marB: parseFloat(getComputedStyle(note).marginBottom), inkGap: nr.length ? Math.min(...nr.map((x) => x.left)) - noteBox.left : null, token: getComputedStyle(li.parentElement).borderTopColor } : null,
+        ruled: [...li.querySelectorAll('*')].filter((x) => parseFloat(getComputedStyle(x).borderLeftWidth) >= 2 && x !== note && !x.closest('form')).length,
         noteRight: noteBox ? lb.right - noteBox.right : null,
         gap: noteBox ? noteBox.top - Math.max(...tr.map((x) => x.bottom)) : null,
         // a caixa do texto não cobre o toque dos botões, e as letras não encostam nem na linha nem neles
@@ -260,6 +263,10 @@ try {
         check(`${tag}: folga do anel de foco ≥ 4px`, m.rows.every((x) => x.ring >= 4), JSON.stringify(m.rows.map((x) => x.ring)))
         check(`${tag}: sessões não se encostam (≥ 3px acima e abaixo do texto da linha)`, m.rows.every((x) => x.air >= 3), JSON.stringify(m.rows.map((x) => Math.round(x.air * 10) / 10)))
         check(`${tag}: textos das notas dentro do cartão`, notes.every((x) => x.noteInk > 0 && x.noteOut <= 0.5), JSON.stringify(notes.map((x) => [x.noteInk, x.noteOut])))
+        check(`${tag}: nota com filete de 2px na esquerda, sólido, na cor do token linha, sem outras bordas`, notes.every((x) => x.rule.w === 2 && x.rule.style === 'solid' && x.rule.color === x.rule.token && !x.rule.others), JSON.stringify(notes.map((x) => x.rule)))
+        check(`${tag}: nota recuada 12px do filete e as letras começam depois dele (≥ 14px da borda)`, notes.every((x) => x.rule.padL === 12 && x.rule.inkGap >= 14 - 0.5), JSON.stringify(notes.map((x) => [x.rule.padL, x.rule.inkGap])))
+        check(`${tag}: o filete acaba com o texto (sem enchimento embaixo) e o respiro de 8px é margem`, notes.every((x) => x.rule.padB === 0 && x.rule.marB === 8), JSON.stringify(notes.map((x) => [x.rule.padB, x.rule.marB])))
+        check(`${tag}: só as notas têm filete (linhas sem nota e o resto da linha não)`, m.rows.every((x) => x.ruled === 0), JSON.stringify(m.rows.map((x) => x.ruled)))
         // abaixo de 640 o texto ocupa a linha toda; a partir daí para antes da coluna dos botões (84px)
         const right = width >= 640 ? 84 : 0
         check(`${tag}: texto da margem esquerda até ${right}px da direita, sem sobrepor linha nem botão`, notes.every((x) => Math.abs(x.noteLeft) <= 0.5 && Math.abs(x.noteRight - right) <= 0.5 && !x.noteHits), JSON.stringify(notes.map((x) => [x.noteLeft, x.noteRight, x.noteHits])))
@@ -360,7 +367,7 @@ try {
     writeFileSync(join(outDir, `pior-caso-${place}-320.png`), PNG.sync.write(await shot(worst, 3600)))
   }
   // 7 larguras × 2 lugares × (3 registros × 15 checagens + lápis e erro), mais 6 de contraste
-  if (!PARTIAL) check(`checagens feitas: ${results.length}, esperado 790`, results.length === 790, String(results.length))
+  if (!PARTIAL) check(`checagens feitas: ${results.length}, esperado 958`, results.length === 958, String(results.length))
 } catch (err) {
   check(`bateria sem erro inesperado: ${err.message}`, false, String(err.stack).split(String.fromCharCode(10)).slice(0, 3).join(' | '))
 } finally {

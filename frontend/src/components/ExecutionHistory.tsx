@@ -498,7 +498,7 @@ function ExecutionHistory(props: {
                   {entry.note && !editingEntry && (
                     <p
                       data-session-note=""
-                      className={`pb-2 font-texto text-conteudo wrap-anywhere whitespace-pre-wrap sm:mr-21 ${entryErrors[entry.id] ? '' : 'sm:-mt-2'}`}
+                      className={`mb-2 border-l-2 border-linha pl-3 font-texto text-conteudo wrap-anywhere whitespace-pre-wrap sm:mr-21 ${entryErrors[entry.id] ? '' : 'sm:-mt-2'}`}
                     >
                       {entry.note}
                     </p>
