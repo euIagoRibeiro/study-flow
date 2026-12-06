@@ -30,7 +30,9 @@ const check = (name, ok, detail = '') => {
   if (!ok) console.log(`FALHOU ${name}${detail ? ` (${detail})` : ''}`)
 }
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
-const WIDTHS = [320, 360, 375, 414, 640, 768, 1280]
+// NH_WIDTHS=320,640 só nos roteiros de mutação (os dois lados do breakpoint, mais rápido); sem a variável vale a lista inteira
+const PARTIAL = Boolean(process.env.NH_WIDTHS)
+const WIDTHS = PARTIAL ? process.env.NH_WIDTHS.split(',').map(Number) : [320, 360, 375, 414, 640, 768, 1280]
 const PRINT_WIDTHS = [320, 360, 1280]
 async function api(method, path, body) {
   const res = await apiFetch(API + path, { method, headers: body ? { 'Content-Type': 'application/json' } : {}, body: body ? JSON.stringify(body) : undefined })
@@ -188,6 +190,11 @@ try {
       const lb = li.getBoundingClientRect()
       return {
         parts: parts.length,
+        // a linha em dois níveis abaixo de 640 (a de cima só "Sessão N") e numa linha só a partir daí; o rótulo em semibold
+        partTops: parts.map((p) => Math.round(p.getBoundingClientRect().top)),
+        firstBottom: Math.round(parts[0].getBoundingClientRect().bottom),
+        weights: [getComputedStyle(parts[0].firstElementChild ?? parts[0]).fontWeight, getComputedStyle(parts[1]).fontWeight, getComputedStyle(parts[2]).fontWeight].map(Number),
+        sepDisplay: parts[0].children.length > 1 ? getComputedStyle(parts[0].lastElementChild).display : null,
         // um trecho partido ao meio ocupa mais de uma linha (o Chrome dá uma caixa por pedaço de texto)
         broken: parts.filter((p) => lines(p) !== 1).map((p) => p.textContent),
         textOut: outside(tr),
@@ -238,6 +245,14 @@ try {
         check(`${tag}: sem rolagem lateral (página e dentro do cartão)`, m.scroll <= 0 && m.sideways === 0, `${m.scroll}px, ${m.sideways}`)
         check(`${tag}: cartão dentro da janela`, m.cardOut <= 0.5, `${m.cardOut}px`)
         check(`${tag}: cada linha em três trechos`, m.rows.every((x) => x.parts === 3), JSON.stringify(m.rows.map((x) => x.parts)))
+        if (width < 640) {
+          check(`${tag}: linha em dois níveis: "Sessão N" sozinha em cima, hora e duração embaixo`, m.rows.every((x) => x.partTops[1] >= x.firstBottom - 1 && x.partTops[2] >= x.partTops[1]), JSON.stringify(m.rows.map((x) => [x.partTops, x.firstBottom])))
+          check(`${tag}: o " ·" depois de "Sessão N" fica escondido`, m.rows.every((x) => x.sepDisplay === 'none'), JSON.stringify(m.rows.map((x) => x.sepDisplay)))
+        } else {
+          check(`${tag}: a partir de 640 a linha é uma só (os três trechos no mesmo topo)`, m.rows.every((x) => Math.abs(x.partTops[0] - x.partTops[1]) <= 2 && Math.abs(x.partTops[1] - x.partTops[2]) <= 2), JSON.stringify(m.rows.map((x) => x.partTops)))
+          check(`${tag}: o " ·" depois de "Sessão N" aparece`, m.rows.every((x) => x.sepDisplay !== 'none'), JSON.stringify(m.rows.map((x) => x.sepDisplay)))
+        }
+        check(`${tag}: "Sessão N" e "Estimada" em semibold (≥ 600) e o resto da linha normal (≤ 500)`, m.rows.every((x) => x.weights[0] >= 600 && x.weights[1] <= 500 && x.weights[2] <= 500), JSON.stringify(m.rows.map((x) => x.weights)))
         check(`${tag}: nenhum trecho partido ao meio`, m.rows.every((x) => x.broken.length === 0), JSON.stringify(m.rows.flatMap((x) => x.broken)))
         check(`${tag}: texto das linhas dentro do cartão`, m.rows.every((x) => x.textOut <= 0.5), JSON.stringify(m.rows.map((x) => x.textOut)))
         check(`${tag}: texto da linha longe dos botões`, m.rows.every((x) => !x.textHitsButton))
@@ -345,7 +360,7 @@ try {
     writeFileSync(join(outDir, `pior-caso-${place}-320.png`), PNG.sync.write(await shot(worst, 3600)))
   }
   // 7 larguras × 2 lugares × (3 registros × 15 checagens + lápis e erro), mais 6 de contraste
-  check(`checagens feitas: ${results.length}, esperado 664`, results.length === 664, String(results.length))
+  if (!PARTIAL) check(`checagens feitas: ${results.length}, esperado 790`, results.length === 790, String(results.length))
 } catch (err) {
   check(`bateria sem erro inesperado: ${err.message}`, false, String(err.stack).split(String.fromCharCode(10)).slice(0, 3).join(' | '))
 } finally {

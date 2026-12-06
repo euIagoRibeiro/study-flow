@@ -410,13 +410,18 @@ function ExecutionHistory(props: {
                 <li key={entry.id}>
                   <div className="flex items-center justify-between gap-1 font-dados text-meta text-tinta-suave tabular-nums">
                     {/* A linha só quebra entre os trechos, nunca dentro. O py-1
-                        separa uma sessão da outra quando o texto passa dos botões */}
-                    <span className="min-w-0 py-1">
-                      <span className="whitespace-nowrap">
-                        {entry.estimated
-                          ? 'Estimada'
-                          : `Sessão ${sessionNumbers.get(entry.id)}`}{' '}
-                        ·
+                        separa uma sessão da outra quando o texto passa dos botões.
+                        Abaixo de sm são dois níveis ("Sessão N" em cima; hora e duração
+                        embaixo) e o " ·" depois do rótulo some; o texto (textContent)
+                        é o mesmo nos dois jeitos */}
+                    <span className="min-w-0 py-1 max-sm:flex max-sm:flex-wrap max-sm:gap-x-[1ch]">
+                      <span className="whitespace-nowrap max-sm:basis-full">
+                        <span className="font-semibold">
+                          {entry.estimated
+                            ? 'Estimada'
+                            : `Sessão ${sessionNumbers.get(entry.id)}`}
+                        </span>
+                        <span className="max-sm:hidden"> ·</span>
                       </span>{' '}
                       <span className="whitespace-nowrap">
                         {start}–{end} ·
