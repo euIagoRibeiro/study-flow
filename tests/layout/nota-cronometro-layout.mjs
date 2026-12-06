@@ -3,7 +3,7 @@
 // (2100), erro de gravação (com "Tentar de novo") e sessão 2 depois de Retomar (com a linha "Sessão 1 tem texto"; mais uma
 // nota não gravada da sessão 1). Mede: sem rolagem lateral, o bloco e todos os seus filhos dentro da tela, o campo com a
 // largura do "O que foi feito", a ordem vertical sem encostar, alvos ≥ 44 px (botão de tentar de novo), folga do anel de foco
-// (campo e botão), o bloco NÃO muda de altura entre vazio, digitando e salva (a linha de estado tem a altura reservada),
+// (campo e botão), o bloco NÃO muda de altura entre vazio, digitando e salva (o estado divide a linha do contador),
 // e o contraste no pixel (≥ 4,5:1) do rótulo, do contador (calmo e de excesso), do estado, da linha das outras sessões e do erro.
 // Prints em tests/out/nb4-prints/. Dados próprios (prefixo teste-nota-cron-l), frases inventadas, apagados no fim.
 // Uso: node --env-file=backend/.env tests/layout/nota-cronometro-layout.mjs
@@ -72,6 +72,10 @@ const measure = (page) => page.evaluate(`(() => {
     fieldWidth: rect(field).width, descWidth: desc ? rect(desc).width : null,
     height: b.height, overlap,
     retryH: retry ? rect(retry).height : null,
+    // o estado fica na linha do contador (mesmo topo) e o espaço até o "O que foi feito" não é um buraco
+    statusRow: status && status.textContent.trim() ? Math.abs(rect(status).top - rect(counter).top) : null,
+    statusRight: status ? rect(status).right <= b.right + 0.5 && rect(status).left >= rect(counter).right - 0.5 : null,
+    gapToNext: desc ? rect(desc.closest('label')).top - b.bottom : null,
     contrast: {
       label: ratio(label), counter: ratio(counter), status: status && status.textContent.trim() ? ratio(status) : null,
       others: others ? ratio(others) : null, alert: alert ? ratio(alert) : null,
@@ -163,6 +167,7 @@ try {
       await page.evaluate(() => { window.__fake = true })
       let m = await measure(page)
       heights.vazio = m.height
+      check(m.gapToNext !== null && m.gapToNext <= 20, `${tag} vazio: ${m.gapToNext}px entre a nota e o "O que foi feito" (esperado ≤ 20: sem reserva de linha sobrando)`)
       const base = m
       check(m.overflowX <= 0 && m.blockInside && m.kidsInside && m.kidsInBlock && !m.overlap, `${tag} vazio: dentro da tela ${JSON.stringify({ o: m.overflowX, b: m.blockInside, k: m.kidsInside, kb: m.kidsInBlock, ov: m.overlap })}`)
       check(Math.abs(m.fieldWidth - m.descWidth) < 0.6, `${tag} vazio: o campo (${m.fieldWidth}) não tem a largura do "O que foi feito" (${m.descWidth})`)
@@ -175,15 +180,17 @@ try {
       await type('Frase inventada da nota, só para ver o estado de digitando.')
       m = await measure(page)
       heights.digitando = m.height
+      check(m.statusRow !== null && m.statusRow <= 2 && m.statusRight, `${tag} digitando: o estado não está na linha do contador, à direita ${JSON.stringify({ r: m.statusRow, d: m.statusRight })}`)
       check(m.contrast.status >= 4.5, `${tag} digitando: contraste do estado ${m.contrast.status?.toFixed(2)}`)
       check(m.overflowX <= 0 && m.kidsInside && !m.overlap, `${tag} digitando: dentro da tela`)
       await photo(`${scheme}-${width}-digitando.png`)
 
       await page.evaluate(() => { window.__fake = false })
       await blur()
-      await page.waitForFunction(() => document.querySelector('[data-note-status]')?.textContent.startsWith('Salva às'))
+      await page.waitForFunction(() => document.querySelector('[data-note-status]')?.textContent.startsWith('Salva '))
       m = await measure(page)
       heights.salva = m.height
+      check(m.statusRow !== null && m.statusRow <= 2 && m.statusRight, `${tag} salva: o estado não está na linha do contador, à direita ${JSON.stringify({ r: m.statusRow, d: m.statusRight })}`)
       check(m.contrast.status >= 4.5, `${tag} salva: contraste do estado ${m.contrast.status?.toFixed(2)}`)
       check(Math.abs(heights.vazio - heights.digitando) < 0.6 && Math.abs(heights.vazio - heights.salva) < 0.6, `${tag}: o bloco muda de altura entre vazio, digitando e salva ${JSON.stringify(heights)}`)
       await photo(`${scheme}-${width}-salva.png`)
@@ -222,7 +229,7 @@ try {
       await go()
       await type('Nota inventada da primeira sessão.')
       await blur()
-      await page.waitForFunction(() => document.querySelector('[data-note-status]')?.textContent.startsWith('Salva às'))
+      await page.waitForFunction(() => document.querySelector('[data-note-status]')?.textContent.startsWith('Salva '))
       await page.evaluate(() => [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Pausar').click())
       await page.waitForFunction(() => [...document.querySelectorAll('main button')].some((x) => x.textContent.trim() === 'Retomar'))
       await pause(1800)

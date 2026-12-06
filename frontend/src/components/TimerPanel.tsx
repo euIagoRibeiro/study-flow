@@ -398,11 +398,11 @@ function TimerPanel(props: {
     ? noteView.status === 'saving'
       ? 'Salvando…'
       : noteView.status === 'saved' && noteView.savedAt !== null
-        ? `Salva às ${new Date(noteView.savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
+        ? `Salva ${new Date(noteView.savedAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}`
         : noteView.status === 'dirty'
           ? noteView.text.trim().length > 2000
-            ? 'Passou do limite: não será salva.'
-            : 'Não salva. Some se sair da tela.'
+            ? 'Não será salva'
+            : 'Não salva'
           : ''
     : ''
 
@@ -679,16 +679,18 @@ function TimerPanel(props: {
             onBlur={() => void props.notes.flush(noteEntry.id)}
             clearing={noteView.saved !== null}
             rows={2}
+            // Região de aviso sempre no lugar (o leitor de tela só anuncia o que muda nela), na linha do
+            // contador: o estado aparece e some sem empurrar nada. "Some se sair da tela" fica na falha
+            aside={
+              <p
+                role="status"
+                data-note-status=""
+                className="ml-auto font-dados text-meta text-tinta-suave"
+              >
+                {noteStatus}
+              </p>
+            }
           />
-          {/* Região de aviso sempre no lugar (o leitor de tela só anuncia o que muda nela) e com a altura
-              de uma linha reservada: o estado aparece e some sem empurrar o resto */}
-          <p
-            role="status"
-            data-note-status=""
-            className="min-h-5 font-dados text-meta text-tinta-suave"
-          >
-            {noteStatus}
-          </p>
           {noteView.status === 'failed' && (
             <div className="flex flex-col items-start gap-2">
               <FormError>

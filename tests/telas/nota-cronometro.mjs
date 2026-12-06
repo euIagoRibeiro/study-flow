@@ -28,6 +28,13 @@ async function api(method, path, body) {
   if (res.status >= 300) throw new Error(`${method} ${path}: ${res.status} ${text}`)
   return text ? JSON.parse(text) : null
 }
+// "hh:mm" do estado contra o relógio de agora (a bateria roda na mesma máquina e fuso do navegador)
+const minutesApart = (hhmm) => {
+  const [h, m] = hhmm.split(':').map(Number)
+  const now = new Date()
+  const diff = Math.abs(h * 60 + m - (now.getHours() * 60 + now.getMinutes()))
+  return Math.min(diff, 1440 - diff)
+}
 const ago = (minutes) => new Date(Date.now() - minutes * 60_000).toISOString()
 // Frases inventadas (nunca aparecem em storage, console, erro ou URL)
 const F1 = 'primeira frase inventada da sessão'
@@ -196,12 +203,12 @@ try {
   let from = patchLog.length
   await type(F1)
   f = await field()
-  check('digitando: "Não salva. Some se sair da tela." e o contador anda', f.status === 'Não salva. Some se sair da tela.' && f.describedBy === `${F1.length} de 2000`, JSON.stringify(f))
+  check('digitando: o estado é "Não salva" (curto) e o contador anda', f.status === 'Não salva' && f.describedBy === `${F1.length} de 2000`, JSON.stringify(f))
   await pause(1000)
   check('com 1 s depois da tecla ainda não saiu nenhum PATCH', since(patchLog, from).length === 0, JSON.stringify(patchLog))
-  await page.waitForFunction(() => document.querySelector('[data-note-status]')?.textContent.startsWith('Salva às'), { timeout: 5000 }).catch(() => {})
+  await page.waitForFunction(() => document.querySelector('[data-note-status]')?.textContent.startsWith('Salva '), { timeout: 5000 }).catch(() => {})
   f = await field()
-  check('depois do prazo: um PATCH com a frase, e o estado vira "Salva às hh:mm"', since(patchLog, from).length === 1 && since(patchLog, from)[0].note === F1 && /^Salva às \d\d:\d\d$/.test(f.status ?? ''), `${JSON.stringify(since(patchLog, from))} ${f.status}`)
+  check('depois do prazo: um PATCH com a frase, e o estado vira "Salva hh:mm" (a hora de agora)', since(patchLog, from).length === 1 && since(patchLog, from)[0].note === F1 && /^Salva \d\d:\d\d$/.test(f.status ?? '') && minutesApart(f.status.slice(6)) <= 1, `${JSON.stringify(since(patchLog, from))} ${f.status}`)
   check('a nota está na sessão certa, no banco', (await sessionsOf(r.id))[0].note === F1)
 
   // ---------- 3. relógio controlado: um timer só, a última tecla vale
@@ -268,7 +275,7 @@ try {
   await type('x'.repeat(2001))
   f = await field()
   check('2001: contador com o excesso, campo inválido, nenhum timer armado', f.describedBy === '2001 de 2000 (1 a mais)' && f.invalid === 'true' && (await armed()) === 0, JSON.stringify(f))
-  check('2001: o estado diz que não será salva', f.status === 'Passou do limite: não será salva.', f.status)
+  check('2001: o estado diz que não será salva', f.status === 'Não será salva', f.status)
   await blur()
   await settle()
   check('2001: nada é enviado, nem ao sair do campo', since(patchLog, from).length === 0)
@@ -302,7 +309,7 @@ try {
   check('Pausar: sessão fechada e a nota gravada nela', rows1[0].ended_at !== null && rows1[0].note === 'antes de pausar')
   patchMode = 'pass'
   f = await field()
-  check('Pausado: o campo continua, da sessão 1, com o texto e "Salva às"', f.name === 'Nota da sessão 1' && f.value === 'antes de pausar' && /^Salva às/.test(f.status ?? '') && f.pill === 'Pausado', JSON.stringify(f))
+  check('Pausado: o campo continua, da sessão 1, com o texto e "Salva hh:mm"', f.name === 'Nota da sessão 1' && f.value === 'antes de pausar' && /^Salva \d\d:\d\d$/.test(f.status ?? '') && f.pill === 'Pausado', JSON.stringify(f))
 
   // ---------- 8. Retomar: sessão nova, campo vazio; a anterior mantém a dela
   await pause(1700)
@@ -399,7 +406,7 @@ try {
   await page.evaluate(() => [...document.querySelectorAll('[data-session-note] button')].find((b) => b.textContent.trim() === 'Tentar de novo').click())
   await settle()
   f = await field()
-  check('"Tentar de novo": grava, o aviso some e o foco volta ao campo', f.alert === null && /^Salva às/.test(f.status ?? '') && f.focused && (await sessionsOf(r.id))[0].note === 'texto que falha', JSON.stringify(f))
+  check('"Tentar de novo": grava, o aviso some e o foco volta ao campo', f.alert === null && /^Salva \d\d:\d\d$/.test(f.status ?? '') && f.focused && (await sessionsOf(r.id))[0].note === 'texto que falha', JSON.stringify(f))
   // Retomar com uma nota que não gravou: a linha de aviso da sessão anterior
   await closeOpen()
   r = await openRecord()
@@ -438,11 +445,31 @@ try {
   await page.waitForFunction(() => document.body.innerText.includes('Finalizado.'))
   await settle()
   const afterFinish = await page.evaluate(() => document.querySelector('[data-unsaved-notes]')?.textContent.trim() ?? null)
-  check('Finalizar com a nota sem gravar: finaliza, e o aviso de "Finalizado." traz a linha da nota', (await sessionsOf(r.id))[0].ended_at !== null && afterFinish?.startsWith('A nota da sessão 1 não foi salva.'), afterFinish)
+  check('Finalizar com a nota sem gravar: finaliza, e o aviso de "Finalizado." traz a linha da nota', (await sessionsOf(r.id))[0].ended_at !== null && afterFinish?.startsWith('A nota da sessão 1 não foi salva. Ela some se você sair desta tela.'), afterFinish)
   patchMode = 'pass'
   await page.evaluate(() => [...document.querySelectorAll('[data-unsaved-notes] button')].find((b) => b.textContent.trim() === 'Tentar de novo').click())
   await settle()
   check('"Tentar de novo" depois do Finalizar: grava na sessão já fechada', (await sessionsOf(r.id))[0].note === 'texto que falha')
+  // Finalizar e Desfazer com a nota sem gravar: o aviso do Finalizar traz a frase inteira, e o Desfazer devolve o painel com o texto e a falha
+  await closeOpen()
+  r = await openRecord()
+  await open()
+  patchMode = 'fail'
+  await focusField()
+  await type('texto que falha')
+  await blur()
+  await settle()
+  await click('Finalizar')
+  await page.waitForFunction(() => document.body.innerText.includes('Finalizado.'))
+  await settle()
+  const finishLine = await page.evaluate(() => document.querySelector('[data-unsaved-notes] [role="alert"]')?.textContent.trim() ?? null)
+  check('aviso do Finalizar, frase inteira: "A nota da sessão 1 não foi salva. Ela some se você sair desta tela."', finishLine === 'A nota da sessão 1 não foi salva. Ela some se você sair desta tela.', finishLine)
+  await click('Desfazer')
+  await page.waitForSelector('[data-session-note] textarea')
+  await settle()
+  f = await field()
+  check('Desfazer com a nota sem gravar: o texto segue no campo e o aviso diz, por inteiro, que a nota não foi salva', f.value === 'texto que falha' && f.alert === 'Não foi possível salvar a nota. Ela some se você sair desta tela.' && f.retry >= 44, JSON.stringify(f))
+  patchMode = 'pass'
 
   // ---------- 13. outros erros: 400 com o motivo, 404, 401
   for (const [status, error, want] of [

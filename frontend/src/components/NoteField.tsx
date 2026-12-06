@@ -1,4 +1,4 @@
-import { useId } from 'react'
+import { useId, type ReactNode } from 'react'
 import { noteCounter } from '../sessionNotes'
 import { textareaClass } from '../styles'
 
@@ -11,9 +11,19 @@ function NoteField(props: {
   onBlur?: () => void
   clearing?: boolean
   rows?: number
+  // Algo à direita do contador, na mesma linha (o estado de gravação do cronômetro). Sem ele o DOM é o de sempre
+  aside?: ReactNode
 }) {
   const counterId = useId()
   const counter = noteCounter(props.value, props.clearing === true)
+  const counterLine = (
+    <p
+      id={counterId}
+      className={`font-dados text-meta tabular-nums ${counter.tooLong ? 'text-alerta' : 'text-tinta-suave'}`}
+    >
+      {counter.text}
+    </p>
+  )
   return (
     <div className="flex flex-col gap-1.5">
       <label className="flex flex-col gap-1.5">
@@ -30,12 +40,14 @@ function NoteField(props: {
       </label>
       {/* Fora do rótulo (o nome do campo é só o rótulo) e sem aria-live: o leitor
           de tela lê o contador ao focar o campo, não a cada letra */}
-      <p
-        id={counterId}
-        className={`font-dados text-meta tabular-nums ${counter.tooLong ? 'text-alerta' : 'text-tinta-suave'}`}
-      >
-        {counter.text}
-      </p>
+      {props.aside === undefined ? (
+        counterLine
+      ) : (
+        <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+          {counterLine}
+          {props.aside}
+        </div>
+      )}
     </div>
   )
 }
