@@ -698,14 +698,17 @@ function ExecutePage(props: {
         >
           ← Tarefas
         </button>
-        <h2 className="min-w-0 font-titulo text-xl font-bold break-words">
-          {selectedTask.title}
-        </h2>
-        {selectedTask.frequency !== 'none' && (
-          <span className={chipClass}>
-            {frequencyLabels[selectedTask.frequency]}
-          </span>
-        )}
+        {/* O chip fica na linha do título quando cabe e desce quando o título é longo */}
+        <div className="flex max-w-full flex-wrap items-baseline gap-x-3 gap-y-1.5">
+          <h2 className="min-w-0 font-titulo text-xl font-bold break-words">
+            {selectedTask.title}
+          </h2>
+          {selectedTask.frequency !== 'none' && (
+            <span className={chipClass}>
+              {frequencyLabels[selectedTask.frequency]}
+            </span>
+          )}
+        </div>
       </div>
 
       {undoing ? (
