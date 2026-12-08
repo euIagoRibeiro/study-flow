@@ -1,6 +1,7 @@
 // Apaga registros de teste com tudo o que depende deles, na ordem das FKs. Toda
 // tabela nova que aponte pro registro entra aqui, num lugar só
 const CHILDREN = [
+  'time_entry_selections',
   'execution_selections',
   'execution_exercises',
   'execution_workouts',

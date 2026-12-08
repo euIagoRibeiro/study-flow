@@ -103,6 +103,24 @@ SELECT pg_temp.c('18. Idiomas: 1301 escuta + raw, 202 escuta + comprehensible, 1
      FROM execution_selections es JOIN selections s ON s.id = es.selection_id JOIN selection_options o ON o.id = es.option_id
      WHERE s.name IN ('Habilidade', 'Tipo de input') GROUP BY es.task_execution_id, s.name) x),
   '0202:Habilidade=escuta 0202:Tipo de input=comprehensible 1301:Habilidade=escuta 1301:Tipo de input=raw 1701:Habilidade=escrita,pensamento');
+SELECT pg_temp.c('19. escolhas por sessão (0017, inventadas): 5 linhas em 4 sessões, todas de sessão real, a ordem de início de cada uma',
+  (SELECT count(*) || ' ' || count(DISTINCT time_entry_id) || ' ' || count(*) FILTER (WHERE entry_estimated) || ' '
+     || (SELECT string_agg(r, ' ' ORDER BY r) FROM (
+           SELECT substr(g.task_execution_id::text, 33, 4) || '#' || g.n || ':' || g.sel || '=' || string_agg(g.opt, ',' ORDER BY g.pos) r
+           FROM (SELECT tes.task_execution_id, s.name sel, o.name opt, o.position pos,
+                        (SELECT count(*) FROM time_entries t2 WHERE t2.task_execution_id = tes.task_execution_id AND t2.started_at <= te.started_at) n,
+                        tes.time_entry_id
+                 FROM time_entry_selections tes JOIN time_entries te ON te.id = tes.time_entry_id
+                 JOIN selections s ON s.id = tes.selection_id JOIN selection_options o ON o.id = tes.option_id
+                 WHERE tes.task_execution_id::text LIKE '5eed%') g
+           GROUP BY g.task_execution_id, g.n, g.sel, g.time_entry_id) y)
+   FROM time_entry_selections WHERE task_execution_id::text LIKE '5eed%'),
+  '5 4 0 0101#1:Natureza=prática 0202#1:Habilidade=leitura,escrita 0906#1:Natureza=prática 0906#2:Natureza=pesquisa');
+SELECT pg_temp.c('20. as escolhas do REGISTRO não mudaram: 0202 continua com Habilidade = escuta, 0906 e 0101 sem escolha própria',
+  (SELECT string_agg(substr(es.task_execution_id::text, 33, 4) || ':' || o.name, ' ' ORDER BY es.task_execution_id, o.name)
+   FROM execution_selections es JOIN selection_options o ON o.id = es.option_id
+   WHERE es.task_execution_id IN ('5eed0000-0000-4000-8000-000000000101', '5eed0000-0000-4000-8000-000000000202', '5eed0000-0000-4000-8000-000000000906')),
+  '0202:comprehensible 0202:escuta');
 \o
 SELECT CASE WHEN ok THEN 'OK     ' ELSE 'FALHOU ' END, caso, detalhe FROM r;
 SELECT count(*) FILTER (WHERE ok) || ' de ' || count(*) FROM r;

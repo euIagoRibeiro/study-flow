@@ -29,6 +29,14 @@ WHERE task_execution_id::text LIKE '5eed%';
 DELETE FROM execution_measures
 WHERE task_execution_id::text LIKE '5eed%';
 
+-- Escolhas por sessão (0017): guardado, o unseed também roda num banco de antes dela
+DO $$
+BEGIN
+  IF to_regclass('public.time_entry_selections') IS NOT NULL THEN
+    DELETE FROM time_entry_selections WHERE task_execution_id::text LIKE '5eed%';
+  END IF;
+END $$;
+
 DELETE FROM execution_selections
 WHERE task_execution_id::text LIKE '5eed%';
 

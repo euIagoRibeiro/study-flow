@@ -728,4 +728,32 @@ WHERE id IN ('5eed0000-0000-4000-8000-000000002201', '5eed0000-0000-4000-8000-00
 UPDATE task_executions SET link_url = 'https://www.youtube.com/watch?v=jNQXAC9IVRw'
 WHERE id = '5eed0000-0000-4000-8000-000000001301';
 
+-- Escolhas POR SESSÃO (0017). TUDO INVENTADO, pra testar a regra "a sessão que escolhe vale no lugar do registro".
+-- Guardado por to_regclass: o mesmo seed roda num banco de antes da 0017 (o ensaio da migração monta um).
+-- A sessão é achada por registro e ordem de início (a tabela não tem id fixo). Cobrem: registro sem escolha própria e
+-- sessão com (0101); duas sessões do mesmo registro com opções diferentes da mesma seleção (0906); seleção múltipla
+-- sobrepondo a do registro (0202, que tem Habilidade = escuta). O resto do seed fica sem linha: herda do registro
+DO $$
+BEGIN
+  IF to_regclass('public.time_entry_selections') IS NOT NULL THEN
+    INSERT INTO time_entry_selections
+      (time_entry_id, task_execution_id, selection_id, option_id, selection_multiple, selection_global, tag_id, root_tag_id)
+    SELECT te.id, te.task_execution_id, s.id, o.id, s.multiple, s.is_global, s.tag_id,
+           CASE WHEN s.is_global THEN NULL ELSE e.root_tag_id END
+    FROM (VALUES
+      ('5eed0000-0000-4000-8000-000000000101'::uuid, 0, '5eed0000-0000-4000-a300-000000000013'::uuid),
+      ('5eed0000-0000-4000-8000-000000000906', 0, '5eed0000-0000-4000-a300-000000000013'),
+      ('5eed0000-0000-4000-8000-000000000906', 1, '5eed0000-0000-4000-a300-000000000012'),
+      ('5eed0000-0000-4000-8000-000000000202', 0, '5eed0000-0000-4000-a300-000000000052'),
+      ('5eed0000-0000-4000-8000-000000000202', 0, '5eed0000-0000-4000-a300-000000000053')
+    ) AS v (execution, nth, option)
+    JOIN LATERAL (SELECT t.id, t.task_execution_id FROM time_entries t
+                  WHERE t.task_execution_id = v.execution AND NOT t.estimated
+                  ORDER BY t.started_at OFFSET v.nth LIMIT 1) te ON true
+    JOIN task_executions e ON e.id = te.task_execution_id
+    JOIN selection_options o ON o.id = v.option
+    JOIN selections s ON s.id = o.selection_id;
+  END IF;
+END $$;
+
 COMMIT;

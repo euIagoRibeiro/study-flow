@@ -30,7 +30,7 @@ END $$ LANGUAGE plpgsql;
 -- muda de propósito com tabela nova (que precisa entrar com as políticas).
 -- Sem exceções: as migrations são aplicadas à mão, não há tabela de controle
 INSERT INTO resultado
-SELECT 'A1. public tem 17 tabelas', count(*) = 17, count(*) || ' tabelas'
+SELECT 'A1. public tem 18 tabelas', count(*) = 18, count(*) || ' tabelas'
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
 
@@ -102,6 +102,13 @@ SELECT pg_temp.espera('B9. api: ALTER TABLE recusado', 'studyflow_api',
 SELECT pg_temp.espera('B10. api: DROP TABLE recusado', 'studyflow_api', 'DROP TABLE works', 'must be owner');
 SELECT pg_temp.espera('B11. api: TRUNCATE recusado', 'studyflow_api', 'TRUNCATE works', 'permission denied');
 
+SELECT pg_temp.espera('B12. api lê a tabela das seleções por sessão', 'studyflow_api',
+  'SELECT * FROM time_entry_selections', '^ok [0-9]+$');
+SELECT pg_temp.espera('B13. api: INSERT com ids falsos chega até a FK (privilégio e RLS passaram, CHECKs satisfeitas)', 'studyflow_api',
+  $q$INSERT INTO time_entry_selections (time_entry_id, task_execution_id, selection_id, option_id, tag_id, root_tag_id, selection_multiple, selection_global)
+     VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), false, false)$q$,
+  'violates foreign key constraint');
+
 -- ---- studyflow_backup
 SELECT pg_temp.espera('C1. backup lê registros (seed)', 'studyflow_backup', 'SELECT * FROM task_executions', '^ok [1-9]');
 SELECT pg_temp.espera('C2. backup: INSERT recusado', 'studyflow_backup',
@@ -110,6 +117,15 @@ SELECT pg_temp.espera('C3. backup: UPDATE recusado', 'studyflow_backup', $q$UPDA
 SELECT pg_temp.espera('C4. backup: DELETE recusado', 'studyflow_backup', 'DELETE FROM works', 'permission denied');
 SELECT pg_temp.espera('C5. backup: LOCK de escrita recusado', 'studyflow_backup',
   'LOCK TABLE selections IN SHARE ROW EXCLUSIVE MODE', 'permission denied');
+
+-- Tabela nova da 0017 (seleções por sessão): GRANT explícito da migration. O INSERT com ids falsos que
+-- satisfazem as CHECKs só pode ser recusado pela FK (nunca por privilégio, RLS ou CHECK)
+SELECT pg_temp.espera('C6. backup lê a tabela das seleções por sessão', 'studyflow_backup',
+  'SELECT * FROM time_entry_selections', '^ok [0-9]+$');
+SELECT pg_temp.espera('C7. backup: INSERT na tabela das seleções por sessão recusado', 'studyflow_backup',
+  $q$INSERT INTO time_entry_selections (time_entry_id, task_execution_id, selection_id, option_id, tag_id, root_tag_id, selection_multiple, selection_global)
+     VALUES (gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), gen_random_uuid(), false, false)$q$,
+  'permission denied');
 
 -- ---- tabela futura, criada pelo dono (como uma migration nova), com sequência
 CREATE TABLE public.papeis_futura (id bigserial PRIMARY KEY, nome text NOT NULL);
