@@ -343,10 +343,18 @@ try {
   await page.evaluate((s) => document.querySelector(`${s} input[type="checkbox"]`).click(), skill)
   await pause(100)
   await submit(skill, 'Salvar')
-  const doubled = (await get('/executions')).filter((e) => e.selections.some((c) => c.selectionId === selections.find((s) => s.name === 'Habilidade').id && c.optionIds.length > 1)).length
-  check('múltipla → única: mensagem com a contagem',
-    doubled > 0 && await outsideFieldset(skill, `${doubled} ${doubled === 1 ? 'registro tem' : 'registros têm'} mais de uma opção nesta seleção`),
-    `${doubled}: ${await page.$eval(skill, (f) => f.querySelector('[role="alert"]')?.textContent)}`)
+  const skillId = selections.find((s) => s.name === 'Habilidade').id
+  const two = (groups) => groups.some((c) => c.selectionId === skillId && c.optionIds.length > 1)
+  const doubled = (await get('/executions')).filter((e) => two(e.selections)).length
+  // Desde o passo 3 das seleções por sessão a contagem inclui as sessões (escolhas próprias); o seed tem uma
+  // sessão com duas opções em Habilidade (seed-selecoes, check 19), então a frase é a combinada
+  const doubledSessions = (await get('/time-entries')).filter((e) => two(e.selections)).length
+  const parts = [doubled && `${doubled} ${doubled === 1 ? 'registro' : 'registros'}`,
+    doubledSessions && `${doubledSessions} ${doubledSessions === 1 ? 'sessão' : 'sessões'}`].filter(Boolean)
+  const doubledMessage = `${parts.join(' e ')} ${doubled + doubledSessions === 1 ? 'tem' : 'têm'} mais de uma opção nesta seleção`
+  check('múltipla → única: mensagem com a contagem de registros e sessões',
+    doubled > 0 && doubledSessions > 0 && await outsideFieldset(skill, doubledMessage),
+    `${doubled}/${doubledSessions}: ${await page.$eval(skill, (f) => f.querySelector('[role="alert"]')?.textContent)}`)
   check('Habilidade continua múltipla', (await bySelectionName('Habilidade')).multiple === true)
   await submit(skill, 'Fechar')
 

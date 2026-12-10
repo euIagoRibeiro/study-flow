@@ -88,6 +88,17 @@ async function findSelection(db, id) {
   return result.rows[0]
 }
 
+// "1 registro tem", "2 sessões têm", "1 registro e 2 sessões têm" (decisão do Iago, Q4 do passo 3)
+function doubledMessage(records, sessions) {
+  const parts = []
+  if (records > 0)
+    parts.push(`${records} ${records === 1 ? 'registro' : 'registros'}`)
+  if (sessions > 0)
+    parts.push(`${sessions} ${sessions === 1 ? 'sessão' : 'sessões'}`)
+  const verb = records + sessions === 1 ? 'tem' : 'têm'
+  return `${parts.join(' e ')} ${verb} mais de uma opção nesta seleção: deixe uma só em cada antes de passar para escolha única`
+}
+
 function isDuplicate(err, constraints) {
   return err.code === '23505' && constraints.includes(err.constraint)
 }
@@ -317,20 +328,25 @@ selectionsRouter.patch('/:id', async (req, res) => {
         return res.status(409).json({ error: conflict })
       }
     }
-    // Múltipla → única: o índice do banco recusaria; aqui, com a contagem
+    // Múltipla → única: os índices do banco recusariam; aqui, com a contagem
+    // dos registros e das sessões (escolhas próprias)
     if (changes.multiple === false && current.rows[0].multiple) {
       const doubled = await client.query(
-        `SELECT count(*)::int AS n FROM (
-           SELECT 1 FROM execution_selections WHERE selection_id = $1
-           GROUP BY task_execution_id HAVING count(*) > 1) d`,
+        `SELECT
+           (SELECT count(*)::int FROM (
+              SELECT 1 FROM execution_selections WHERE selection_id = $1
+              GROUP BY task_execution_id HAVING count(*) > 1) d) AS records,
+           (SELECT count(*)::int FROM (
+              SELECT 1 FROM time_entry_selections WHERE selection_id = $1
+              GROUP BY time_entry_id HAVING count(*) > 1) d) AS sessions`,
         [req.params.id],
       )
-      const n = doubled.rows[0].n
-      if (n > 0) {
+      const { records, sessions } = doubled.rows[0]
+      if (records + sessions > 0) {
         await client.query('ROLLBACK')
-        return res.status(409).json({
-          error: `${n} ${n === 1 ? 'registro tem' : 'registros têm'} mais de uma opção nesta seleção: deixe uma só em cada antes de passar para escolha única`,
-        })
+        return res
+          .status(409)
+          .json({ error: doubledMessage(records, sessions) })
       }
     }
     // A cópia de "múltipla" nas escolhas acompanha (ON UPDATE CASCADE, 0013)
@@ -357,6 +373,12 @@ selectionsRouter.patch('/:id', async (req, res) => {
       return res.status(409).json({
         error:
           'Há registros com mais de uma opção nesta seleção: deixe uma só em cada antes de passar para escolha única',
+      })
+    }
+    if (isDuplicate(err, ['time_entry_selections_one_per_single'])) {
+      return res.status(409).json({
+        error:
+          'Há sessões com mais de uma opção nesta seleção: deixe uma só em cada antes de passar para escolha única',
       })
     }
     if (
@@ -404,10 +426,12 @@ selectionsRouter.delete('/:id', async (req, res) => {
     res.status(204).end()
   } catch (err) {
     await client.query('ROLLBACK')
-    // Qualquer FK das escolhas (0013) pode ser a primeira a recusar
+    // Qualquer FK das escolhas, do registro (0013) ou da sessão (0017), pode ser
+    // a primeira a recusar
     if (
       err.code === '23503' &&
-      err.constraint?.startsWith('execution_selections_')
+      (err.constraint?.startsWith('execution_selections_') ||
+        err.constraint?.startsWith('time_entry_selections_'))
     ) {
       return res.status(409).json({
         error:
@@ -535,9 +559,13 @@ selectionOptionsRouter.delete('/:id', async (req, res) => {
     }
     res.status(204).end()
   } catch (err) {
+    // Em uso num registro ou numa sessão (escolha própria)
     if (
       err.code === '23503' &&
-      err.constraint === 'execution_selections_option_in_selection'
+      [
+        'execution_selections_option_in_selection',
+        'time_entry_selections_option_in_selection',
+      ].includes(err.constraint)
     ) {
       return res.status(409).json({
         error: 'Esta opção está em uso em registros: arquive em vez de apagar',

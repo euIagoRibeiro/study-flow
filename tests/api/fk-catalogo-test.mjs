@@ -34,7 +34,7 @@ const ROUTES = {
     task_execution_tags_tag_parent: 'task_execution_tags_',
     execution_measures_tag_in_root: 'execution_measures_',
     execution_selections_tag_in_root: 'execution_selections_',
-    time_entry_selections_tag_in_root: 'time_entry_selections_',
+    time_entry_selections_tag_in_root: "startsWith('time_entry_selections_')",
     execution_workouts_tag_in_root: 'execution_workouts_',
     execution_workouts_tag_marked: 'execution_workouts_',
     measures_tag: 'measures_tag',
@@ -55,14 +55,14 @@ const ROUTES = {
     execution_selections_global: 'execution_selections_',
     execution_selections_multiple: 'execution_selections_',
     execution_selections_selection_tag: 'execution_selections_',
-    time_entry_selections_global: 'time_entry_selections_',
-    time_entry_selections_multiple: 'time_entry_selections_',
-    time_entry_selections_selection_tag: 'time_entry_selections_',
+    time_entry_selections_global: "startsWith('time_entry_selections_')",
+    time_entry_selections_multiple: "startsWith('time_entry_selections_')",
+    time_entry_selections_selection_tag: "startsWith('time_entry_selections_')",
     selection_options_selection: null,
   }],
   selection_options: ['selections.js', {
     execution_selections_option_in_selection: 'execution_selections_option_in_selection',
-    time_entry_selections_option_in_selection: 'time_entry_selections_',
+    time_entry_selections_option_in_selection: "'time_entry_selections_option_in_selection'",
   }],
   exercises: ['exercises.js', {
     execution_exercises_exercise: 'execution_exercises_exercise',
@@ -72,36 +72,12 @@ const ROUTES = {
   }],
   // Excluir sessão: só a tabela das escolhas por sessão aponta pra time_entries (0017)
   time_entries: ['timeEntries.js', {
-    time_entry_selections_entry: 'time_entry_selections_',
+    time_entry_selections_entry: "'time_entry_selections_entry'",
   }],
 }
 const SEM_TRADUCAO = {
   selection_options_selection: 'POST /selection-options trava a seleção antes de inserir: faz fila com o DELETE',
-  // Sem rota que escreva em time_entry_selections ainda (0017, passo 1): a tabela fica vazia e nenhuma FK dela
-  // pode recusar um apagar. Vale SÓ até a primeira ESCRITA na tabela em backend/src (ver AGUARDA_ROTA)
-  time_entry_selections_tag_in_root: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
-  time_entry_selections_global: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
-  time_entry_selections_multiple: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
-  time_entry_selections_selection_tag: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
-  time_entry_selections_option_in_selection: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
-  time_entry_selections_entry: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
 }
-// As FKs acima só ficam sem tradução enquanto NENHUM arquivo de backend/src ESCREVE na tabela (ler, desde o passo 2,
-// não conta); na primeira escrita o teste passa a exigir o trecho que traduz (a trava expira sozinha)
-const AGUARDA_ROTA = new Set(Object.keys(SEM_TRADUCAO).filter((fk) => fk.startsWith('time_entry_selections_')))
-const srcDir = join(TESTS, '..', 'backend', 'src')
-const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]))
-const WRITES_TABLE = /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+time_entry_selections\b/i
-// FK_SIMULA_ROTA=1 finge a primeira escrita (só pra provar que a trava expira; nenhum arquivo de backend/src é tocado)
-const routeWrites = process.env.FK_SIMULA_ROTA === '1' || walk(srcDir).some((f) => WRITES_TABLE.test(readFileSync(f, 'utf8')))
-// A regex reconhece as três escritas (inclusive em várias linhas) e não confunde leitura com escrita
-check('a trava reconhece INSERT, UPDATE e DELETE na tabela, e não a leitura',
-  ['INSERT INTO time_entry_selections (a)', 'insert into\n  time_entry_selections', 'UPDATE time_entry_selections SET', 'DELETE FROM time_entry_selections WHERE']
-    .every((s) => WRITES_TABLE.test(s)) &&
-  !['FROM time_entry_selections tes', 'JOIN time_entry_selections', 'DELETE FROM time_entry_selections_x', 'UPDATE time_entries'].some((s) => WRITES_TABLE.test(s)))
-// A leitura do passo 2 tem que existir (senão a troca de "menção" por "escrita" não estaria sendo exercida)
-check('backend/src lê time_entry_selections sem escrever nela (trava ainda valendo)',
-  process.env.FK_SIMULA_ROTA === '1' || (walk(srcDir).some((f) => readFileSync(f, 'utf8').includes('time_entry_selections')) && !routeWrites))
 // LISTA ABERTA: sem rota de apagar hoje. Quando o "Descartar registro" chegar, a
 // tabela entra em ROUTES com as FKs que ele puder encontrar
 const SEM_ROTA = ['task_executions', 'tasks', 'execution_exercises', 'execution_measures', 'execution_workouts', 'task_execution_tags']
@@ -128,7 +104,7 @@ try {
       `só no banco: ${inCatalog.filter((x) => !listed.includes(x))}; só na lista: ${listed.filter((x) => !inCatalog.includes(x))}`)
     const code = readFileSync(join(TESTS, '..', 'backend', 'src', 'routes', file), 'utf8')
     for (const [fk, text] of Object.entries(fks)) {
-      if (text === null || (AGUARDA_ROTA.has(fk) && !routeWrites)) check(`${table}: ${fk} sem tradução, com motivo`, Boolean(SEM_TRADUCAO[fk]))
+      if (text === null) check(`${table}: ${fk} sem tradução, com motivo`, Boolean(SEM_TRADUCAO[fk]))
       else check(`${table}: ${fk} traduzida em ${file}`, code.includes(text), `não achei ${text}`)
     }
   }

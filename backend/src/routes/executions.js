@@ -559,11 +559,32 @@ async function setSelections(client, executionId, optionIds, previous) {
 }
 
 // Raiz nova: saem as escolhas presas à raiz antiga ANTES do applyTags (a FK
-// da raiz não é adiável). A global não depende da raiz e fica
+// da raiz não é adiável), as do registro e as próprias das sessões dele. A
+// global não depende da raiz e fica
 async function dropRootSelections(client, executionId) {
   await client.query(
     `DELETE FROM execution_selections
      WHERE task_execution_id = $1 AND NOT selection_global`,
+    [executionId],
+  )
+  await client.query(
+    `DELETE FROM time_entry_selections
+     WHERE task_execution_id = $1 AND NOT selection_global`,
+    [executionId],
+  )
+}
+
+// Caminho trocado: saem SEMPRE as escolhas das sessões cuja declarante deixou o
+// caminho (o PUT do registro não traz lista das sessões). Depois do applyTags e
+// antes do COMMIT: a FK do caminho é adiável. As da raiz e as globais ficam
+async function dropSessionChoicesOffPath(client, executionId) {
+  await client.query(
+    `DELETE FROM time_entry_selections tes
+     WHERE tes.task_execution_id = $1
+       AND tes.branch_tag_id IS NOT NULL
+       AND NOT EXISTS (SELECT 1 FROM task_execution_tags et
+                       WHERE et.task_execution_id = tes.task_execution_id
+                         AND et.tag_id = tes.branch_tag_id)`,
     [executionId],
   )
 }
@@ -583,11 +604,13 @@ async function dropSelectionsOffPath(client, executionId) {
   )
 }
 
-// Rede de segurança: recusas do banco (migration 0013), pelo nome
+// Rede de segurança: recusas do banco (migrations 0013 e 0017), pelo nome. As
+// das sessões só chegam aqui por uma cascata errada (a FK adiável no COMMIT)
 function selectionConstraintError(err) {
   return (
     ['23503', '23505', '23514'].includes(err.code) &&
-    err.constraint?.startsWith('execution_selections_')
+    (err.constraint?.startsWith('execution_selections_') ||
+      err.constraint?.startsWith('time_entry_selections_'))
   )
 }
 
@@ -1004,6 +1027,7 @@ executionsRouter.put('/:id', async (req, res) => {
       if (changes.selectionOptionIds === undefined) {
         await dropSelectionsOffPath(client, req.params.id)
       }
+      await dropSessionChoicesOffPath(client, req.params.id)
     } else if (changes.phase !== undefined) {
       await setPhase(client, req.params.id, changes.phase)
     }

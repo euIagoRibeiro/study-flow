@@ -243,13 +243,15 @@ tagsRouter.delete('/:id', async (req, res) => {
   } catch (err) {
     // Usada: como raiz de uma execução, ligada a uma (0005), com fase (0007),
     // declarante da medida de um registro (0010), marcadora de treino (0012) ou
-    // declarante de uma escolha (0013).
+    // declarante de uma escolha do registro (0013) ou da sessão (0017).
     // Qual FK recusa primeiro muda depois de pg_dump/restore: traduzir todas
     if (
       isPhaseInUse(err) ||
       isWorkoutInUse(err) ||
       (err.code === '23503' &&
         err.constraint?.startsWith('execution_selections_')) ||
+      (err.code === '23503' &&
+        err.constraint?.startsWith('time_entry_selections_')) ||
       (err.code === '23503' &&
         err.constraint?.startsWith('execution_measures_')) ||
       (err.code === '23503' &&

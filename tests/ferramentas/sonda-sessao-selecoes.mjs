@@ -8,23 +8,24 @@
 // Recusa da rota (o que vira 400) e FK do banco num apagar em uso (o que vira 409) são resultados previstos.
 //
 // Os passos são CÓPIAS dos comandos das rotas (backend/src), com as conferências reduzidas ao que decide a
-// recusa. Marcados "planejado": a gravação da sessão e as cascatas do passo 3, que a fase 2 implementa
-// NESTA ordem; a fase 2 roda a sonda de novo contra o código dela.
+// recusa. A gravação da sessão, as cascatas e a trava das seleções são as do código desde o passo 3 (mudou o
+// código, muda a cópia aqui e a sonda roda de novo).
 //
 // Grupos:
-//   sessao     gravação da sessão (planejada, com as travas) contra cada escrita que encosta nela
+//   sessao     gravação da sessão (com as travas) contra cada escrita que encosta nela
 //   controle   a mesma gravação SEM a trava das seleções: TEM que dar deadlock (senão a sonda não enxerga)
-//   registro   o PUT do registro com escolhas, código de HOJE, contra as escritas de seleção
-//   correcao   o PUT do registro com a trava das seleções (a correção proposta) e as cascatas planejadas
+//   registro   o PUT do registro com escolhas SEM a trava (o código de antes de aa8e31f): TEM que dar deadlock
+//   correcao   o PUT do registro com a trava das seleções (a correção, aa8e31f) e as cascatas das sessões
 // Uso (em tests/): node --env-file=../backend/.env ferramentas/sonda-sessao-selecoes.mjs [grupo...]
 // Os quatro grupos juntos passam de 10 minutos (cada deadlock custa 1 s de deadlock_timeout): rode um grupo por vez.
 // Interrompida no meio, a sonda deixa o banco temporário; a próxima rodada o apaga antes de começar.
-// Sai com 1 se houver deadlock ou erro fora do previsto em sessao/correcao, ou se o controle não der deadlock.
+// Sai com 1 se houver deadlock ou erro fora do previsto em sessao/correcao, ou se controle ou registro (as versões
+// sem trava) não derem deadlock: aí a sonda deixou de enxergar o ciclo.
 //
 // --codigo: o BACKEND DE VERDADE (em processo, numa porta própria, de BACKEND_DIR ou de backend/) contra o mesmo
-// banco temporário, com um gatilho de pg_sleep(1,5 s) depois de cada DELETE em execution_selections (só nesse
-// banco). O PUT do registro com escolhas apaga as dele e dorme; 300 ms depois chega um PATCH /selections que troca
-// única ↔ múltipla. Sem a trava das seleções (lockSelectionRows), o PATCH espera as escolhas apagadas, o PUT espera a
+// banco temporário, com um gatilho de pg_sleep(1,5 s) depois de cada DELETE em execution_selections e em
+// time_entry_selections (só nesse banco). O PUT do registro (ou o da sessão) com escolhas apaga as dele e dorme;
+// 300 ms depois chega um PATCH /selections que troca única ↔ múltipla. Sem a trava das seleções (lockSelectionRows), o PATCH espera as escolhas apagadas, o PUT espera a
 // seleção na FK e um dos dois sai com 500 (deadlock). Com ela, o PATCH espera o PUT terminar. Sai com 1 se houver 5xx.
 // Uso: node --env-file=../backend/.env ferramentas/sonda-sessao-selecoes.mjs --codigo
 import { readdirSync, readFileSync } from 'node:fs'
@@ -129,7 +130,7 @@ async function check(c, executionId, opts, previous) {
 
 // ---------- operações (passos de UMA transação; BEGIN e COMMIT ficam com o executor)
 
-// PLANEJADO: PUT /time-entries/:id/selections. Ordem: registro, sessão, tags, seleções, opções, escolhas
+// PUT /time-entries/:id/selections (timeEntries.js). Ordem: registro, sessão, tags, seleções, opções, escolhas
 function selPut(entry, opts, { sels = true } = {}) {
   const steps = [
     step(async (c, ctx) => {
@@ -149,10 +150,12 @@ function selPut(entry, opts, { sels = true } = {}) {
        ORDER BY id FOR KEY SHARE`, [opts]),
   ]
   if (sels) {
+    // lockSelectionRows (selectionChoices.js): as do registro, as das sessões dele e as das opções novas
     steps.push(q(`SELECT id FROM selections WHERE id IN (
-        SELECT selection_id FROM time_entry_selections WHERE time_entry_id = $1
+        SELECT selection_id FROM execution_selections WHERE task_execution_id = $1
+        UNION SELECT selection_id FROM time_entry_selections WHERE task_execution_id = $1
         UNION SELECT selection_id FROM selection_options WHERE id = ANY($2::uuid[]))
-      ORDER BY id FOR SHARE`, [entry, opts]))
+      ORDER BY id FOR SHARE`, (ctx) => [ctx.exec, opts]))
   }
   steps.push(
     q('SELECT id FROM selection_options WHERE id = ANY($1::uuid[]) ORDER BY id FOR KEY SHARE', [opts]),
@@ -174,7 +177,7 @@ function selPut(entry, opts, { sels = true } = {}) {
 
 // PUT /executions/:id (executions.js), na ordem do código: registro, (obra), escolhas de antes, [tags], estimativa,
 // medida, treino, escolhas. opts = selectionOptionIds; root/tagIds = troca de caminho; planned = cascatas da sessão
-// (passo 3); lockSels = a trava das seleções antes de apagar escolhas (a correção proposta)
+// (passo 3); lockSels = a trava das seleções antes de apagar escolhas (lockSelectionRows)
 function recPut(exec, { opts, root, tagIds, planned = false, lockSels = false } = {}) {
   const hasTags = root !== undefined
   const steps = [
@@ -261,7 +264,7 @@ const note = (entry) => ({ name: `PATCH da nota ${short(entry)}`, steps: [
 const resume = (exec) => ({ name: `Retomar ${short(exec)}`, steps: [
   q(`INSERT INTO time_entries (task_execution_id, started_at) SELECT id, now() - interval '1 minute'
      FROM task_executions WHERE id = $1 AND completed_at IS NULL FOR SHARE RETURNING id`, [exec])] })
-// DELETE /time-entries/:id, com a limpeza planejada das escolhas da sessão
+// DELETE /time-entries/:id, com a limpeza das escolhas da sessão
 const deleteEntry = (entry) => ({ name: `excluir a sessão ${short(entry)} (com a limpeza)`, steps: [
   step(async (c, ctx) => {
     const r = await c.query('SELECT task_execution_id AS e FROM time_entries WHERE id = $1', [entry])
@@ -278,7 +281,7 @@ const deleteEntry = (entry) => ({ name: `excluir a sessão ${short(entry)} (com 
   q('DELETE FROM time_entries WHERE id = $1', [entry]),
   q('SELECT id FROM time_entries WHERE task_execution_id = $1', (ctx) => [ctx.exec]),
 ] })
-// PATCH /selections/:id (selections.js); countSessions = a contagem planejada também nas sessões
+// PATCH /selections/:id (selections.js); countSessions = a contagem também nas sessões (falso = código de antes)
 function patchSelection(sel, { multiple, active, countSessions = true } = {}) {
   return { name: `PATCH da seleção ${nameOf(sel)} (${multiple !== undefined ? `multiple=${multiple}` : `active=${active}`})`, steps: [
     q('LOCK TABLE selections IN SHARE ROW EXCLUSIVE MODE'),
@@ -379,6 +382,8 @@ async function codeProbe(setup) {
     BEGIN PERFORM pg_sleep(1.5); RETURN NULL; END $$ LANGUAGE plpgsql`)
   await setup.query(`CREATE TRIGGER sonda_dorme AFTER DELETE ON execution_selections
     FOR EACH STATEMENT EXECUTE FUNCTION sonda_dorme()`)
+  await setup.query(`CREATE TRIGGER sonda_dorme AFTER DELETE ON time_entry_selections
+    FOR EACH STATEMENT EXECUTE FUNCTION sonda_dorme()`)
   // O pool do backend lê DATABASE_URL ao ser importado: aponta pro temporário ANTES
   process.env.DATABASE_URL = at(TEMP)
   const backendDir = process.env.BACKEND_DIR ?? join(TESTS, '..', 'backend')
@@ -399,27 +404,32 @@ async function codeProbe(setup) {
     const text = await res.text()
     return { status: res.status, error: res.ok ? '' : (JSON.parse(text || '{}').error ?? text).slice(0, 90) }
   }
-  // O PUT regrava as escolhas de E1 (G:g2, SR:r2, SA:a1+a2); o PATCH troca única ↔ múltipla de uma seleção que
-  // E1 já tinha. Com a trava, o previsto é PUT 200 e PATCH 200, ou 409 quando o PUT deixou SA com duas opções
+  // registro: o PUT regrava as escolhas de E1 (G:g2, SR:r2, SA:a1+a2). sessao: o PUT da sessão s1 troca G:g2, SA:a2,
+  // SA1:x1 por G:g1, SA:a1+a2. Nos dois, o PATCH troca única ↔ múltipla de uma seleção que já estava. Com a trava, o
+  // previsto é PUT 200 e PATCH 200, ou 409 quando o PUT deixou SA com duas opções
   const cases = [
-    [SEL.SA, { multiple: false }, [200], [200, 409]],
-    [SEL.G, { multiple: false }, [200], [200]],
-    [SEL.SR, { multiple: true }, [200], [200]],
+    ['registro', SEL.SA, { multiple: false }, [200], [200, 409]],
+    ['registro', SEL.G, { multiple: false }, [200], [200]],
+    ['registro', SEL.SR, { multiple: true }, [200], [200]],
+    ['sessao', SEL.SA, { multiple: false }, [200], [200, 409]],
+    ['sessao', SEL.G, { multiple: false }, [200], [200]],
   ]
   let bad = 0
   try {
-    for (const [sel, change, wantPut, wantPatch] of cases) {
+    for (const [kind, sel, change, wantPut, wantPatch] of cases) {
       for (let round = 1; round <= 2; round++) {
         await setup.query(FIXTURE)
         const when = (await setup.query('SELECT completed_at FROM task_executions WHERE id = $1', [EX.E1])).rows[0].completed_at
         const started = Date.now()
-        const put = api('PUT', `/executions/${EX.E1}`, { description: null, completedAt: when.toISOString(), selectionOptionIds: REC_NEW })
+        const put = kind === 'registro'
+          ? api('PUT', `/executions/${EX.E1}`, { description: null, completedAt: when.toISOString(), selectionOptionIds: REC_NEW })
+          : api('PUT', `/time-entries/${TE.s1}/selections`, { selectionOptionIds: [OPT.g1, OPT.a1, OPT.a2] })
         await later(300)
         const patch = api('PATCH', `/selections/${sel}`, change)
         const [a, b] = await Promise.all([put, patch])
         const ok = wantPut.includes(a.status) && wantPatch.includes(b.status)
         if (!ok) bad++
-        console.log(`[codigo] ${ok ? 'ok   ' : 'FALHOU'} PUT do registro (escolhas) × PATCH da seleção ${nameOf(sel)} ${JSON.stringify(change)}, rodada ${round}: ` +
+        console.log(`[codigo] ${ok ? 'ok   ' : 'FALHOU'} PUT ${kind === 'registro' ? 'do registro' : 'da sessão'} (escolhas) × PATCH da seleção ${nameOf(sel)} ${JSON.stringify(change)}, rodada ${round}: ` +
           `PUT ${a.status}${a.error ? ` (${a.error})` : ''}, PATCH ${b.status}${b.error ? ` (${b.error})` : ''}, ${Date.now() - started} ms`)
       }
     }
@@ -553,7 +563,10 @@ async function main() {
       if (group === 'controle' && g.deadlocks === 0) { console.log('FALHOU o controle não deu deadlock: a sonda não enxerga o ciclo'); failed = true }
       if (['sessao', 'correcao'].includes(group) && (g.deadlocks || g.unexpected)) { console.log(`FALHOU ${group}: ${g.deadlocks} deadlocks, ${g.unexpected} fora do previsto`); failed = true }
     }
-    if (report.registro) console.log(`registro (código de hoje): ${report.registro.deadlocks} deadlocks em ${report.registro.runs} rodadas (achado, não falha da sonda)`)
+    if (report.registro && report.registro.deadlocks === 0) {
+      console.log('FALHOU o registro sem a trava não deu deadlock: a sonda não enxerga o ciclo que a correção fecha')
+      failed = true
+    }
   } finally {
     for (const c of clients) await c.end().catch(() => {})
     await admin.query(`DROP DATABASE IF EXISTS ${TEMP} WITH (FORCE)`)
