@@ -10,6 +10,7 @@ import {
 } from '../validation.js'
 import {
   checkChoices,
+  lockSelectionRows,
   SELECTION_MISMATCH,
   SelectionError,
 } from '../selectionChoices.js'
@@ -953,6 +954,14 @@ executionsRouter.put('/:id', async (req, res) => {
     await setWorkAndLink(client, req.params.id, changes)
     // Antes de qualquer troca: as arquivadas que podem continuar
     const previousChoices = await choicesOf(client, req.params.id)
+    // Só quando o pedido apaga escolhas (lista nova ou caminho trocado)
+    if (changes.selectionOptionIds !== undefined || hasTags(changes)) {
+      await lockSelectionRows(
+        client,
+        req.params.id,
+        changes.selectionOptionIds ?? [],
+      )
+    }
     if (hasTags(changes)) {
       const previousTags = await client.query(
         'SELECT tag_id FROM task_execution_tags WHERE task_execution_id = $1',
