@@ -223,6 +223,9 @@ export type TimeEntry = {
   // só se edita por ele. Nunca está rodando
   estimated: boolean
   note: string | null // texto livre da sessão; estimada nunca tem
+  // Escolhas próprias da sessão (o formato das do registro); [] = herda tudo do
+  // registro. Estimada nunca tem
+  selections: ExecutionSelection[]
 }
 
 // Resposta de gravar uma execução: ela e as sessões dela já como ficaram

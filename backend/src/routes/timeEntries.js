@@ -5,13 +5,27 @@ import { inFuture, isoDateTime, isUuid, validate } from '../validation.js'
 
 export const timeEntriesRouter = Router()
 
-// Exportado: a resposta de execuções traz as sessões do registro no mesmo formato
+// Exportado: a resposta de execuções traz as sessões do registro no mesmo formato.
+// selections = só as escolhas próprias da sessão, no formato e na ordem das do registro;
+// [] = herda tudo do registro. Lê outra tabela, então vale também dentro do RETURNING
 export const TIME_ENTRY_COLUMNS = `id,
   task_execution_id AS "taskExecutionId",
   started_at AS "startedAt",
   ended_at AS "endedAt",
   estimated,
-  note`
+  note,
+  COALESCE(
+    (SELECT json_agg(json_build_object('selectionId', g.selection_id,
+                                       'optionIds', g.option_ids)
+                     ORDER BY lower(g.name), g.selection_id)
+     FROM (SELECT tes.selection_id, s.name,
+                  array_agg(tes.option_id ORDER BY o.position) AS option_ids
+           FROM time_entry_selections tes
+           JOIN selections s ON s.id = tes.selection_id
+           JOIN selection_options o ON o.id = tes.option_id
+           WHERE tes.time_entry_id = time_entries.id
+           GROUP BY tes.selection_id, s.name) g),
+    '[]') AS selections`
 const COLUMNS = TIME_ENTRY_COLUMNS
 
 const startedAt = isoDateTime('startedAt precisa ser uma data ISO')

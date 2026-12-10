@@ -78,7 +78,7 @@ const ROUTES = {
 const SEM_TRADUCAO = {
   selection_options_selection: 'POST /selection-options trava a seleção antes de inserir: faz fila com o DELETE',
   // Sem rota que escreva em time_entry_selections ainda (0017, passo 1): a tabela fica vazia e nenhuma FK dela
-  // pode recusar um apagar. Vale SÓ até a primeira menção à tabela em backend/src (ver AGUARDA_ROTA)
+  // pode recusar um apagar. Vale SÓ até a primeira ESCRITA na tabela em backend/src (ver AGUARDA_ROTA)
   time_entry_selections_tag_in_root: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
   time_entry_selections_global: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
   time_entry_selections_multiple: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
@@ -86,13 +86,22 @@ const SEM_TRADUCAO = {
   time_entry_selections_option_in_selection: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
   time_entry_selections_entry: 'nenhuma rota escreve em time_entry_selections ainda (passo 3 traz a tradução)',
 }
-// As FKs acima só ficam sem tradução enquanto NENHUM arquivo de backend/src cita a tabela; na primeira menção o
-// teste passa a exigir o trecho que traduz (a trava expira sozinha)
+// As FKs acima só ficam sem tradução enquanto NENHUM arquivo de backend/src ESCREVE na tabela (ler, desde o passo 2,
+// não conta); na primeira escrita o teste passa a exigir o trecho que traduz (a trava expira sozinha)
 const AGUARDA_ROTA = new Set(Object.keys(SEM_TRADUCAO).filter((fk) => fk.startsWith('time_entry_selections_')))
 const srcDir = join(TESTS, '..', 'backend', 'src')
 const walk = (dir) => readdirSync(dir, { withFileTypes: true }).flatMap((d) => (d.isDirectory() ? walk(join(dir, d.name)) : [join(dir, d.name)]))
-// FK_SIMULA_ROTA=1 finge a primeira menção (só pra provar que a trava expira; nenhum arquivo de backend/src é tocado)
-const routeWrites = process.env.FK_SIMULA_ROTA === '1' || walk(srcDir).some((f) => readFileSync(f, 'utf8').includes('time_entry_selections'))
+const WRITES_TABLE = /\b(INSERT\s+INTO|UPDATE|DELETE\s+FROM)\s+time_entry_selections\b/i
+// FK_SIMULA_ROTA=1 finge a primeira escrita (só pra provar que a trava expira; nenhum arquivo de backend/src é tocado)
+const routeWrites = process.env.FK_SIMULA_ROTA === '1' || walk(srcDir).some((f) => WRITES_TABLE.test(readFileSync(f, 'utf8')))
+// A regex reconhece as três escritas (inclusive em várias linhas) e não confunde leitura com escrita
+check('a trava reconhece INSERT, UPDATE e DELETE na tabela, e não a leitura',
+  ['INSERT INTO time_entry_selections (a)', 'insert into\n  time_entry_selections', 'UPDATE time_entry_selections SET', 'DELETE FROM time_entry_selections WHERE']
+    .every((s) => WRITES_TABLE.test(s)) &&
+  !['FROM time_entry_selections tes', 'JOIN time_entry_selections', 'DELETE FROM time_entry_selections_x', 'UPDATE time_entries'].some((s) => WRITES_TABLE.test(s)))
+// A leitura do passo 2 tem que existir (senão a troca de "menção" por "escrita" não estaria sendo exercida)
+check('backend/src lê time_entry_selections sem escrever nela (trava ainda valendo)',
+  process.env.FK_SIMULA_ROTA === '1' || (walk(srcDir).some((f) => readFileSync(f, 'utf8').includes('time_entry_selections')) && !routeWrites))
 // LISTA ABERTA: sem rota de apagar hoje. Quando o "Descartar registro" chegar, a
 // tabela entra em ROUTES com as FKs que ele puder encontrar
 const SEM_ROTA = ['task_executions', 'tasks', 'execution_exercises', 'execution_measures', 'execution_workouts', 'task_execution_tags']
