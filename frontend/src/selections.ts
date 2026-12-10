@@ -134,11 +134,14 @@ export function selectionSummary(options: SelectionOption[], value: string[]) {
 }
 
 // Os chips de um registro, na ordem dos formulários. O que a tela não conhece
-// (criado em outra aba) fica de fora; sem nenhuma opção conhecida, sem chip
+// (criado em outra aba) fica de fora; sem nenhuma opção conhecida, sem chip.
+// `alsoIds`: seleções que ganham chip mesmo sem opção no registro (as que variam
+// por sessão); com opção ou não, entram uma vez só
 export function selectionChips(
   recorded: ExecutionSelection[],
   selections: Selection[],
   byId: TagIndex,
+  alsoIds: string[] = [],
 ) {
   const rank = (selection: Selection) =>
     FORM_FIELD_ORDER.indexOf(
@@ -146,7 +149,10 @@ export function selectionChips(
     )
   const level = (selection: Selection) =>
     byId.get(selection.tagId ?? '')?.level ?? 0
-  return recorded
+  const extra = alsoIds
+    .filter((id) => !recorded.some((item) => item.selectionId === id))
+    .map((selectionId) => ({ selectionId, optionIds: [] as string[] }))
+  return [...recorded, ...extra]
     .flatMap((item) => {
       const selection = selections.find((s) => s.id === item.selectionId)
       if (!selection) return []
@@ -154,7 +160,9 @@ export function selectionChips(
         .filter((option) => item.optionIds.includes(option.id))
         .sort((a, b) => a.position - b.position)
         .map(optionLabel)
-      return options.length > 0 ? [{ selection, options }] : []
+      return options.length > 0 || alsoIds.includes(selection.id)
+        ? [{ selection, options }]
+        : []
     })
     .sort(
       (a, b) =>

@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useRef, useState, type ReactNode } from 'react'
 import { optionLabel, selectionSummary, SUMMARY_MAX_NAMES } from '../selections'
 import { fieldClass, secondaryButtonClass } from '../styles'
 import type { SelectionOption } from '../types'
@@ -14,6 +14,8 @@ function SelectionMenu(props: {
   options: SelectionOption[]
   value: string[]
   onChange: (optionIds: string[]) => void
+  // Depois do nome, dentro do rótulo (o lápis da sessão diz " · só nesta sessão")
+  marker?: ReactNode
 }) {
   const [open, setOpen] = useState(false)
   const id = useId()
@@ -47,6 +49,7 @@ function SelectionMenu(props: {
         className="text-sm text-tinta-suave [overflow-wrap:anywhere]"
       >
         {props.name}
+        {props.marker}
       </span>
       {/* A altura mínima de 44px do select de hoje; cresce se os nomes quebram */}
       <button
