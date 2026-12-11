@@ -54,7 +54,7 @@ await page.evaluateOnNewDocument((t) => {
 if (process.argv.includes('--sem-selecoes')) {
   await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
-    style.textContent = '[data-selection-block], [data-selection-chips] { display: none !important; }'
+    style.textContent = '[data-selection-block], [data-selection-chips], [data-session-selections], [data-session-choices] { display: none !important; }'
     document.head.append(style)
   }))
 }
@@ -168,6 +168,31 @@ for (const width of [320, 375, 768, 1280]) {
   await openEditOn('Desenho da fase de trabalho')
   await new Promise((r) => setTimeout(r, 300))
   await page.screenshot({ path: join(out, `editar-lista-${width}.png`), fullPage: true })
+}
+// Lápis da sessão aberto (passo 4 das seleções por sessão): a 1ª sessão do registro do seed que tem escolha própria
+for (const width of [320, 375, 768, 1280]) {
+  await page.setViewport({ width, height: 800 })
+  await page.goto(`${APP}/historico`, { waitUntil: 'networkidle0' })
+  const opened = await page.evaluate(() => {
+    const card = [...document.querySelectorAll('main article')].find((a) =>
+      [...a.querySelectorAll(':scope > p')].some((p) => p.textContent.trim() === 'Hooks: useEffect e função de limpeza'))
+    const toggle = card && [...card.querySelectorAll('button[aria-expanded]')].find((b) => /sess(ão|ões)/.test(b.textContent))
+    if (!toggle) return false
+    toggle.click()
+    return true
+  })
+  if (!opened) throw new Error('cartão "Hooks: useEffect e função de limpeza" não encontrado no Histórico')
+  await new Promise((r) => setTimeout(r, 200))
+  const pencil = await page.evaluate(() => {
+    const card = [...document.querySelectorAll('main article')].find((a) =>
+      [...a.querySelectorAll(':scope > p')].some((p) => p.textContent.trim() === 'Hooks: useEffect e função de limpeza'))
+    const button = card.querySelector('button[aria-label^="Editar sessão"]')
+    button?.click()
+    return Boolean(button)
+  })
+  if (!pencil) throw new Error('lápis da sessão não encontrado')
+  await new Promise((r) => setTimeout(r, 300))
+  await page.screenshot({ path: join(out, `lapis-sessao-${width}.png`), fullPage: true })
 }
 for (const [name, path] of pages) {
   for (const width of [320, 375, 768, 1280]) {

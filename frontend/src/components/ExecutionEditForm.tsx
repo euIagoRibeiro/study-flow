@@ -37,10 +37,12 @@ import {
 } from '../styles'
 import { phaseApplies } from '../phases'
 import { executionSelection, indexTags, pathToChoice } from '../tags'
+import { pathWarningWithSessions, sessionLosses } from '../sessionSelections'
 import { isChoosablePath } from '../timerMemory'
 import type {
   CompletedExecution,
   ExecutionChanges,
+  ExecutionSelection,
   Measure,
   Phase,
   Selection,
@@ -78,6 +80,8 @@ type EditProps = {
   estimateSeconds: number | null // a estimativa que o registro já tem
   workoutCatalog: WorkoutCatalog
   workPicker: WorkPicker
+  // As escolhas próprias de cada sessão do registro: trocar o caminho apaga as que deixam de valer
+  sessionSelections?: ExecutionSelection[][]
   onSubmit: (changes: ExecutionChanges) => Promise<unknown>
   // Fecha sem gravar (o formulário com treino é longo: o lápis que abriu
   // fica lá em cima)
@@ -280,7 +284,14 @@ function EditForm(props: EditProps & { onDiscard: () => void }) {
   const selectionWarning =
     selection.legacyCount > 0
       ? undefined
-      : removalWarning(choices.hidden, choices.touched, props.selections)
+      : pathWarningWithSessions(
+          removalWarning(choices.hidden, choices.touched, props.selections),
+          sessionLosses(
+            props.sessionSelections ?? [],
+            selection.path,
+            props.selections,
+          ),
+        )
   const [error, setError] = useState('')
 
   // Outro projeto: "Sem fase", sem chutar o passado com dado de hoje. De

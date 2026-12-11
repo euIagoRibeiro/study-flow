@@ -1,11 +1,25 @@
 import { useRef, useState, type FormEvent } from 'react'
 import { ApiError } from '../api/client'
 import { fromDatetimeLocalValue, toDatetimeLocalValue } from '../dates'
+import { generalSelections, optionLabel, pathSelections } from '../selections'
 import { NOTE_MAX, noteCounter, noteToSave } from '../sessionNotes'
+import {
+  choicesErrorText,
+  differs,
+  EMPTY_OWN_ERROR,
+  emptyOwn,
+  inheritLabel,
+  recordOptions,
+  shownValue,
+  toSend,
+  touch,
+  type SessionTouched,
+} from '../sessionSelections'
 import { fieldClass, primaryButtonClass, secondaryButtonClass } from '../styles'
-import type { TimeEntry } from '../types'
+import type { ExecutionSelection, Selection, TimeEntry } from '../types'
 import FormError from './FormError'
 import NoteField from './NoteField'
+import SelectionChoices, { type InheritFromRecord } from './SelectionChoices'
 
 const NOTE_TOO_LONG = `A nota pode ter no máximo ${NOTE_MAX} caracteres.`
 
@@ -23,14 +37,29 @@ function noteErrorText(error: unknown, timesSaved: boolean): string {
   return reason ?? 'Não foi possível salvar a nota. Tente de novo.'
 }
 
+// O motivo de uma recusa das escolhas: o do servidor (400), a frase do 404, ou nenhum
+function choicesReason(error: unknown): string | null {
+  if (error instanceof ApiError && error.status === 400) return error.message
+  if (error instanceof ApiError && error.status === 404) {
+    return 'Esta sessão não existe mais.'
+  }
+  return null
+}
+
 function TimeEntryEditForm(props: {
   entry: TimeEntry
-  // Os horários (PUT) e a nota (PATCH) são pedidos separados: cada um só sai se o seu pedaço mudou
+  // As seleções que valem no registro (raiz e tags dele, da raiz pra folha) e as escolhas dele
+  path: string[]
+  recordSelections: ExecutionSelection[]
+  selections: Selection[]
+  // Os horários (PUT), a nota (PATCH) e as escolhas (PUT .../selections) são pedidos separados: cada
+  // um só sai se o seu pedaço mudou, nessa ordem
   onSaveTimes: (changes: {
     startedAt: string
     endedAt: string
   }) => Promise<unknown>
   onSaveNote: (note: string | null) => Promise<unknown>
+  onSaveSelections: (optionIds: string[]) => Promise<unknown>
   onDone: () => void // tudo salvo, ou nada a salvar: fecha
   onCancel: () => void // fecha sem gravar
 }) {
@@ -58,6 +87,36 @@ function TimeEntryEditForm(props: {
   const { length, tooLong } = noteCounter(note, false)
   const clearing = length === 0 && saved.note !== null
 
+  // Escolhas: o que a sessão tinha ao abrir, as do registro (o padrão) e o que foi mexido
+  const [own] = useState(() => props.entry.selections ?? [])
+  const [touched, setTouched] = useState<SessionTouched>({})
+  const choiceState = { own, record: props.recordSelections, touched }
+  // Arquivada só se a própria sessão já tem (a regra do servidor); as do registro aparecem marcadas
+  const keepSelections = own.map((item) => item.selectionId)
+  const keptOptionIds = [
+    ...own.flatMap((item) => item.optionIds),
+    ...props.recordSelections.flatMap((item) => item.optionIds),
+  ]
+  const onPath = pathSelections(props.path, props.selections, keepSelections)
+  const general = generalSelections(props.selections, keepSelections)
+  const inherit: InheritFromRecord = {
+    noneLabel: (selection) =>
+      inheritLabel(
+        recordOptions(props.recordSelections, selection).map(optionLabel),
+      ),
+    own: (selection) => differs(choiceState, selection.id),
+    reset: (selectionId) =>
+      setTouched((current) => ({ ...current, [selectionId]: null })),
+  }
+  function changeChoice(selectionId: string, optionIds: string[]) {
+    const selection = props.selections.find((s) => s.id === selectionId)
+    if (!selection) return
+    setTouched((current) =>
+      touch({ ...choiceState, touched: current }, selection, optionIds),
+    )
+    if (error === EMPTY_OWN_ERROR) setError('')
+  }
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault()
     if (busy.current) return
@@ -65,6 +124,11 @@ function TimeEntryEditForm(props: {
     // Passar do limite não corta nada: a pessoa vê o excesso e o Salvar espera
     if (tooLong) {
       setError(NOTE_TOO_LONG)
+      return
+    }
+    // "Nenhuma só nesta sessão" não existe: nada sai antes de resolver
+    if (emptyOwn(choiceState)) {
+      setError(EMPTY_OWN_ERROR)
       return
     }
     // Campo sem mexer manda o horário exato: o campo não tem segundos, e reler
@@ -85,10 +149,12 @@ function TimeEntryEditForm(props: {
     }
     const nextNote = noteToSave(note)
     const noteChanged = nextNote !== saved.note
+    const choices = toSend(choiceState)
 
     busy.current = true
     setSubmitting(true)
     let timesSaved = false
+    let noteSaved = false
     try {
       if (timesChanged) {
         try {
@@ -116,6 +182,22 @@ function TimeEntryEditForm(props: {
           await props.onSaveNote(nextNote)
         } catch (err) {
           setError(noteErrorText(err, timesSaved))
+          return
+        }
+        // Salva: se as escolhas falharem, a nova tentativa não repete a nota
+        noteSaved = true
+        setSaved((current) => ({ ...current, note: nextNote }))
+      }
+      if (choices.changed) {
+        try {
+          await props.onSaveSelections(choices.optionIds)
+        } catch (err) {
+          setError(
+            choicesErrorText(choicesReason(err), {
+              times: timesSaved,
+              note: noteSaved,
+            }),
+          )
           return
         }
       }
@@ -153,6 +235,28 @@ function TimeEntryEditForm(props: {
             className={fieldClass}
           />
         </label>
+        {onPath.length + general.length > 0 && (
+          <div data-session-choices="" className="flex flex-col gap-3">
+            <p className="text-sm text-tinta-suave">
+              O que você não mudar segue o registro.
+            </p>
+            {/* A ordem dos formulários: as do caminho, depois as gerais */}
+            <SelectionChoices
+              selections={onPath}
+              valueOf={(selection) => shownValue(choiceState, selection)}
+              onChange={changeChoice}
+              keptOptionIds={keptOptionIds}
+              inherit={inherit}
+            />
+            <SelectionChoices
+              selections={general}
+              valueOf={(selection) => shownValue(choiceState, selection)}
+              onChange={changeChoice}
+              keptOptionIds={keptOptionIds}
+              inherit={inherit}
+            />
+          </div>
+        )}
         <NoteField
           label="Nota"
           value={note}

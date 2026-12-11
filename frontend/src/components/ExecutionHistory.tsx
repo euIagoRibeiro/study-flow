@@ -10,7 +10,13 @@ import {
 import { frequencyLabels } from '../frequency'
 import { describeValue, sortValues } from '../measures'
 import { phaseLabels } from '../phases'
+import { selectionChips } from '../selections'
 import { notesSummary, numberSessions, sortSessions } from '../sessionNotes'
+import {
+  deleteConfirmText,
+  ownDifferences,
+  variesBySession,
+} from '../sessionSelections'
 import { cardClass, chipClass, tagChipClass, textButtonClass } from '../styles'
 import { indexTags, leafTags, tagLineage } from '../tags'
 import type {
@@ -61,6 +67,10 @@ function ExecutionHistory(props: {
     changes: { startedAt: string; endedAt: string },
   ) => Promise<void>
   onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
+  onSaveTimeEntrySelections: (
+    entryId: string,
+    optionIds: string[],
+  ) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
   // Qual execução está em edição (descrição/data) — sem relação com qual
@@ -113,13 +123,15 @@ function ExecutionHistory(props: {
       setEntryError(entry.id, SOLE_ENTRY)
       return
     }
-    // Com nota, o aviso diz que ela vai junto, sem mostrar o texto
-    const noteWarning = entry.note
-      ? ' A nota desta sessão também será apagada.'
-      : ''
+    // Com nota (sem o texto) ou escolhas próprias (com os nomes), o aviso diz
+    // que elas vão junto
     if (
       !window.confirm(
-        `Excluir a sessão das ${label}?${noteWarning} Não dá pra desfazer.`,
+        deleteConfirmText(
+          label,
+          entry,
+          selectionChips(entry.selections ?? [], props.selections, tagsById),
+        ),
       )
     ) {
       return
@@ -143,10 +155,9 @@ function ExecutionHistory(props: {
   }
   // Nome de hoje (renomear é dinâmico, como as tags); arquivado sem marca:
   // o registro é do passado
+  const tagsById = indexTags(props.tags)
   const exerciseName = (id: string) =>
     props.workoutCatalog.exercises.find((x) => x.id === id)?.name ?? 'Exercício'
-
-  const tagsById = indexTags(props.tags)
 
   const sorted = [...props.executions].sort((a, b) =>
     a.completedAt < b.completedAt ? 1 : -1,
@@ -203,6 +214,18 @@ function ExecutionHistory(props: {
       ? props.workPicker.works.find((w) => w.id === execution.workId)
       : undefined
     const host = execution.linkUrl ? linkHost(execution.linkUrl) : null
+    // Seleções em que alguma sessão real difere do registro
+    const varies = variesBySession(entries, execution.selections)
+    // As seleções que valem no registro: raiz e tags dele, da raiz pra folha
+    const path = execution.rootTagId
+      ? [
+          execution.rootTagId,
+          ...[...execution.tagIds].sort(
+            (a, b) =>
+              (tagsById.get(a)?.level ?? 0) - (tagsById.get(b)?.level ?? 0),
+          ),
+        ]
+      : []
 
     return (
       <article className={`${cardClass} flex flex-col gap-1`}>
@@ -283,6 +306,7 @@ function ExecutionHistory(props: {
           recorded={execution.selections}
           selections={props.selections}
           tagsById={tagsById}
+          varies={varies}
         />
         <div className="flex items-center gap-2">
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1 font-dados text-meta text-tinta-suave">
@@ -371,6 +395,7 @@ function ExecutionHistory(props: {
             selections={props.selections}
             workoutCatalog={props.workoutCatalog}
             workPicker={props.workPicker}
+            sessionSelections={entries.map((entry) => entry.selections ?? [])}
             onSubmit={async (changes) => {
               await props.onEdit(execution.id, changes)
               setEditingId(null)
@@ -406,6 +431,10 @@ function ExecutionHistory(props: {
               const start = formatTime(entry.startedAt)
               const end = formatTime(entry.endedAt ?? execution.completedAt)
               const editingEntry = editingEntryId === entry.id
+              // Só o que difere do registro; com o lápis aberto, os campos já mostram
+              const own = editingEntry
+                ? []
+                : ownDifferences(entry.selections ?? [], execution.selections)
               return (
                 <li key={entry.id}>
                   <div className="flex items-center justify-between gap-1 font-dados text-meta text-tinta-suave tabular-nums">
@@ -475,11 +504,17 @@ function ExecutionHistory(props: {
                   {editingEntry && (
                     <TimeEntryEditForm
                       entry={entry}
+                      path={path}
+                      recordSelections={execution.selections}
+                      selections={props.selections}
                       onSaveTimes={(changes) =>
                         props.onEditTimeEntry(entry.id, changes)
                       }
                       onSaveNote={(note) =>
                         props.onSaveTimeEntryNote(entry.id, note)
+                      }
+                      onSaveSelections={(optionIds) =>
+                        props.onSaveTimeEntrySelections(entry.id, optionIds)
                       }
                       onDone={() => {
                         setEditingEntryId(null)
@@ -491,14 +526,30 @@ function ExecutionHistory(props: {
                       }}
                     />
                   )}
+                  {/* As escolhas próprias que diferem do registro, entre a linha e a
+                      nota. A partir de sm sobem pra perto da linha, como a nota */}
+                  {own.length > 0 && (
+                    <div
+                      data-session-selections=""
+                      className={`mb-2 sm:mr-21 ${entryErrors[entry.id] ? '' : 'sm:-mt-2'}`}
+                    >
+                      <SelectionChips
+                        recorded={own}
+                        selections={props.selections}
+                        tagsById={tagsById}
+                        label="Seleções desta sessão"
+                      />
+                    </div>
+                  )}
                   {/* Com o lápis aberto o texto salvo some: o campo da nota já o
                       mostra. A partir de sm a linha é uma só, no meio dos 44px
                       dos botões: o texto sobe pra perto dela e para antes deles,
-                      sem cobrir o toque. Com erro na linha, não sobe */}
+                      sem cobrir o toque. Com erro na linha, ou com as escolhas da
+                      sessão entre elas, não sobe */}
                   {entry.note && !editingEntry && (
                     <p
                       data-session-note=""
-                      className={`mb-2 border-l-2 border-linha pl-3 font-texto text-conteudo wrap-anywhere whitespace-pre-wrap sm:mr-21 ${entryErrors[entry.id] ? '' : 'sm:-mt-2'}`}
+                      className={`mb-2 border-l-2 border-linha pl-3 font-texto text-conteudo wrap-anywhere whitespace-pre-wrap sm:mr-21 ${entryErrors[entry.id] || own.length > 0 ? '' : 'sm:-mt-2'}`}
                     >
                       {entry.note}
                     </p>

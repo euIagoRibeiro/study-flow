@@ -34,6 +34,10 @@ function Tasks(props: {
     changes: { startedAt: string; endedAt: string },
   ) => Promise<void>
   onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
+  onSaveTimeEntrySelections: (
+    entryId: string,
+    optionIds: string[],
+  ) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
   // Um valor só pra lista inteira, não por linha (senão duas linhas abrem juntas)
@@ -73,6 +77,7 @@ function Tasks(props: {
           onEditExecution={props.onEditExecution}
           onEditTimeEntry={props.onEditTimeEntry}
           onSaveTimeEntryNote={props.onSaveTimeEntryNote}
+          onSaveTimeEntrySelections={props.onSaveTimeEntrySelections}
           onDeleteTimeEntry={props.onDeleteTimeEntry}
         />
       ))}

@@ -71,6 +71,10 @@ function HistoricoPage(props: {
     changes: { startedAt: string; endedAt: string },
   ) => Promise<void>
   onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
+  onSaveTimeEntrySelections: (
+    entryId: string,
+    optionIds: string[],
+  ) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
   // Lembrados entre visitas (localStorage): lidos UMA vez, na montagem, pra o 1º quadro já sair certo
@@ -280,6 +284,7 @@ function HistoricoPage(props: {
           onEdit={props.onEditExecution}
           onEditTimeEntry={props.onEditTimeEntry}
           onSaveTimeEntryNote={props.onSaveTimeEntryNote}
+          onSaveTimeEntrySelections={props.onSaveTimeEntrySelections}
           onDeleteTimeEntry={props.onDeleteTimeEntry}
         />
       )}

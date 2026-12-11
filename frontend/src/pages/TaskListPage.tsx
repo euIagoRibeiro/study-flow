@@ -50,6 +50,10 @@ function TaskListPage(props: {
     changes: { startedAt: string; endedAt: string },
   ) => Promise<void>
   onSaveTimeEntryNote: (entryId: string, note: string | null) => Promise<void>
+  onSaveTimeEntrySelections: (
+    entryId: string,
+    optionIds: string[],
+  ) => Promise<void>
   onDeleteTimeEntry: (entryId: string) => Promise<void>
 }) {
   const [showArchived, setShowArchived] = useState(false)
@@ -225,6 +229,7 @@ function TaskListPage(props: {
             onEditExecution={props.onEditExecution}
             onEditTimeEntry={props.onEditTimeEntry}
             onSaveTimeEntryNote={props.onSaveTimeEntryNote}
+            onSaveTimeEntrySelections={props.onSaveTimeEntrySelections}
             onDeleteTimeEntry={props.onDeleteTimeEntry}
           />
         </>

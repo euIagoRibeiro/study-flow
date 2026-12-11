@@ -417,6 +417,17 @@ function App(props: { onLogout: () => Promise<void> }) {
     replaceTimeEntry(await timeEntriesApi.saveTimeEntryNote(id, note))
   }
 
+  // Escolhas próprias da sessão (erro sobe pro TimeEntryEditForm). Troca SÓ o campo selections da sessão
+  // que já está no estado, como a nota do cronômetro: a resposta atrasada não pode desfazer um Pausar
+  async function saveTimeEntrySelections(id: string, optionIds: string[]) {
+    const updated = await timeEntriesApi.saveTimeEntrySelections(id, optionIds)
+    setTimeEntries((current) =>
+      current.map((entry) =>
+        entry.id === id ? { ...entry, selections: updated.selections } : entry,
+      ),
+    )
+  }
+
   // O erro sobe pro ExecutionHistory, que mostra a mensagem na linha da sessão. A resposta traz as
   // sessões que sobraram do registro: as dele são trocadas pelas dela
   async function deleteTimeEntry(id: string) {
@@ -770,6 +781,7 @@ function App(props: { onLogout: () => Promise<void> }) {
               onEditExecution={editExecution}
               onEditTimeEntry={editTimeEntry}
               onSaveTimeEntryNote={saveTimeEntryNote}
+              onSaveTimeEntrySelections={saveTimeEntrySelections}
               onDeleteTimeEntry={deleteTimeEntry}
             />
           }
@@ -815,6 +827,7 @@ function App(props: { onLogout: () => Promise<void> }) {
               onEditExecution={editExecution}
               onEditTimeEntry={editTimeEntry}
               onSaveTimeEntryNote={saveTimeEntryNote}
+              onSaveTimeEntrySelections={saveTimeEntrySelections}
               onDeleteTimeEntry={deleteTimeEntry}
             />
           }

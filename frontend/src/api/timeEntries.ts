@@ -57,6 +57,17 @@ export function saveTimeEntryNote(
   })
 }
 
+// Escolhas próprias da sessão: a lista substitui todas, [] volta a seguir o registro
+export function saveTimeEntrySelections(
+  id: string,
+  selectionOptionIds: string[],
+): Promise<TimeEntry> {
+  return request<TimeEntry>(`/time-entries/${id}/selections`, {
+    method: 'PUT',
+    body: JSON.stringify({ selectionOptionIds }),
+  })
+}
+
 // Excluir sessão: a resposta traz as que sobraram do registro
 export function deleteTimeEntry(
   id: string,
