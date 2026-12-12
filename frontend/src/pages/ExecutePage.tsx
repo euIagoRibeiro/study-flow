@@ -7,6 +7,7 @@ import TaskForm from '../components/TaskForm'
 import TimerPanel from '../components/TimerPanel'
 import UndoNotice from '../components/UndoNotice'
 import UnsavedNotes from '../components/UnsavedNotes'
+import { mergeUnsaved } from '../unsavedItems'
 import { frequencyLabels } from '../frequency'
 import { PlayIcon } from '../components/icons'
 import { lastPhase } from '../phases'
@@ -28,9 +29,11 @@ import {
 } from '../shortcuts'
 import { executionSelection, indexTags, lastRootPath, tagPath } from '../tags'
 import { numberSessions, sortSessions } from '../sessionNotes'
+import { useSessionChoices } from '../useSessionChoices'
 import { useSessionNotes } from '../useSessionNotes'
 import { progressLine } from '../works'
 import type {
+  ExecutionSelection,
   Exercise,
   Frequency,
   NewTask,
@@ -105,10 +108,23 @@ function ExecutePage(props: {
   // A nota da sessão do cronômetro: grava (o erro sobe) e, à parte, reafirma a nota no estado
   onSaveSessionNote: (entryId: string, note: string | null) => Promise<unknown>
   onKeepSessionNote: (entryId: string, note: string | null) => void
+  // As escolhas próprias da sessão do cronômetro: grava (o erro sobe) e, à parte, reafirma no estado
+  onSaveSessionSelections: (
+    entryId: string,
+    optionIds: string[],
+  ) => Promise<unknown>
+  onKeepSessionSelections: (
+    entryId: string,
+    selections: ExecutionSelection[],
+  ) => void
 }) {
   const notes = useSessionNotes(
     props.onSaveSessionNote,
     props.onKeepSessionNote,
+  )
+  const sessionChoices = useSessionChoices(
+    props.onSaveSessionSelections,
+    props.onKeepSessionSelections,
   )
   const [searchParams, setSearchParams] = useSearchParams()
   const location = useLocation()
@@ -334,7 +350,10 @@ function ExecutePage(props: {
       endedAt,
     )
     // Finalizar primeiro (o fim é a hora do clique) e só depois a nota, na sessão já fechada
-    if (noteEntryId) void notes.flush(noteEntryId)
+    if (noteEntryId) {
+      void notes.flush(noteEntryId)
+      void sessionChoices.flush(noteEntryId)
+    }
     setPendingUndo({
       taskId: selectedTask?.id ?? '',
       executionId,
@@ -649,9 +668,13 @@ function ExecutePage(props: {
       )
     : []
   const undoNumbers = numberSessions(undoEntries)
-  const undoUnsaved = notes
-    .unsaved(undoEntries.filter((e) => !e.estimated).map((e) => e.id))
-    .map((item) => ({ ...item, number: undoNumbers.get(item.id) ?? null }))
+  const undoIds = undoEntries.filter((e) => !e.estimated).map((e) => e.id)
+  const undoUnsaved = mergeUnsaved(
+    undoIds,
+    notes.unsaved(undoIds),
+    sessionChoices.unsaved(undoIds),
+    (id) => undoNumbers.get(id) ?? null,
+  )
   const preselected = lastRootPath(props.executions, selectedTask.id, tagsById)
   // Fase: pelo caminho (de qualquer tarefa), não pela tarefa como o contexto
   const suggestPhase = (path: string[]) =>
@@ -726,7 +749,10 @@ function ExecutePage(props: {
           {/* Notas das sessões que a tela não conseguiu gravar (o texto só existe aqui, até sair da tela) */}
           <UnsavedNotes
             items={undoUnsaved}
-            onRetry={(id) => void notes.flush(id)}
+            onRetry={(id) => {
+              void notes.flush(id)
+              void sessionChoices.flush(id)
+            }}
           />
         </div>
       ) : openExecution ? (
@@ -736,6 +762,7 @@ function ExecutePage(props: {
           entries={openEntries}
           runningEntry={runningEntry}
           notes={notes}
+          sessionChoices={sessionChoices}
           onStop={props.onStopTimer}
           onResume={props.onResumeTimer}
           onFinish={handleFinish}

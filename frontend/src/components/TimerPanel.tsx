@@ -22,6 +22,7 @@ import {
 import { phaseApplies } from '../phases'
 import { notesSummary, numberSessions, sortSessions } from '../sessionNotes'
 import type { SessionNotes } from '../useSessionNotes'
+import type { SessionChoicesDrafts } from '../useSessionChoices'
 import { LONG_SESSION_MS, sessionEnd, TOGGLE_GUARD_MS } from '../sessionEnd'
 import {
   executionSelection,
@@ -54,7 +55,12 @@ import {
 } from '../timerMemory'
 import { isTexts } from '../formDrafts'
 import type { MeasureTexts } from '../measures'
-import { FORM_FIELD_ORDER, type FormField } from '../selections'
+import {
+  FORM_FIELD_ORDER,
+  generalSelections,
+  pathSelections,
+  type FormField,
+} from '../selections'
 import { useMeasure } from '../useMeasure'
 import { useSelectionChoices } from '../useSelectionChoices'
 import { useWorkoutSync, type WorkoutTarget } from '../useWorkoutSync'
@@ -75,7 +81,9 @@ import NoteField from './NoteField'
 import PhaseField from './PhaseField'
 import SelectionChoices from './SelectionChoices'
 import TagFields from './TagFields'
+import TimerSessionChoices from './TimerSessionChoices'
 import UnsavedNotes from './UnsavedNotes'
+import { mergeUnsaved } from '../unsavedItems'
 import WorkField from './WorkField'
 import WorkoutSection from './WorkoutSection'
 
@@ -96,6 +104,8 @@ function TimerPanel(props: {
   runningEntry: TimeEntry | undefined // undefined = pausado
   // As notas das sessões (rascunhos e gravação): moram na página, pra sobreviver ao Finalizar
   notes: SessionNotes
+  // As escolhas próprias das sessões (rascunhos e gravação): moram na página, como as notas
+  sessionChoices: SessionChoicesDrafts
   tags: Tag[]
   measures: Measure[]
   selections: Selection[]
@@ -387,13 +397,49 @@ function TimerPanel(props: {
       entry.id === noteEntry?.id ? { ...entry, note: null } : entry,
     ),
   )
-  const unsavedOthers = props.notes
-    .unsaved(
-      sortedEntries
-        .filter((entry) => !entry.estimated && entry.id !== noteEntry?.id)
-        .map((entry) => entry.id),
-    )
-    .map((item) => ({ ...item, number: sessionNumbers.get(item.id) ?? null }))
+  const otherIds = sortedEntries
+    .filter((entry) => !entry.estimated && entry.id !== noteEntry?.id)
+    .map((entry) => entry.id)
+  const unsavedOthers = mergeUnsaved(
+    otherIds,
+    props.notes.unsaved(otherIds),
+    props.sessionChoices.unsaved(otherIds),
+    (id) => sessionNumbers.get(id) ?? null,
+  )
+  const retryOther = (id: string) => {
+    void props.notes.flush(id)
+    void props.sessionChoices.flush(id)
+  }
+  // "Esta sessão": as seleções que valem no caminho GRAVADO (raiz e tags do registro, da raiz pra folha), que é
+  // o que o servidor confere; o padrão é o registro como os campos dele estão agora (o que o Finalizar grava)
+  const savedPath = execution.rootTagId
+    ? [
+        execution.rootTagId,
+        ...[...execution.tagIds].sort(
+          (a, b) =>
+            (tagsById.get(a)?.level ?? 0) - (tagsById.get(b)?.level ?? 0),
+        ),
+      ]
+    : []
+  const ownSelectionIds = (noteEntry?.selections ?? []).map(
+    (item) => item.selectionId,
+  )
+  const sessionOnPath = pathSelections(
+    savedPath,
+    props.selections,
+    ownSelectionIds,
+  )
+  const sessionGeneral = generalSelections(props.selections, ownSelectionIds)
+  const recordOnScreen = [...sessionOnPath, ...sessionGeneral].flatMap(
+    (selectionItem) => {
+      const optionIds = choices.valueOf(selectionItem)
+      return optionIds.length > 0
+        ? [{ selectionId: selectionItem.id, optionIds }]
+        : []
+    },
+  )
+  const pathChanged =
+    selection.legacyCount === 0 && selection.path.join('/') !== serverPathKey
   const noteStatus = noteView
     ? noteView.status === 'saving'
       ? 'Salvando…'
@@ -646,8 +692,11 @@ function TimerPanel(props: {
               const done = await (runningEntry
                 ? onStop(runningEntry.id)
                 : onResume(execution.id))
-              // Pausar primeiro (o fim é a hora do clique) e só depois a nota, na sessão já fechada
-              if (done && runningEntry) void props.notes.flush(runningEntry.id)
+              // Pausar primeiro (o fim é a hora do clique) e só depois a nota e as escolhas, na sessão já fechada
+              if (done && runningEntry) {
+                void props.notes.flush(runningEntry.id)
+                void props.sessionChoices.flush(runningEntry.id)
+              }
               return done
             })
           }
@@ -716,11 +765,21 @@ function TimerPanel(props: {
               {othersSummary}
             </p>
           )}
-          <UnsavedNotes
-            items={unsavedOthers}
-            onRetry={(id) => void props.notes.flush(id)}
-          />
+          <UnsavedNotes items={unsavedOthers} onRetry={retryOther} />
         </div>
+      )}
+      {noteEntry && (
+        <TimerSessionChoices
+          key={noteEntry.id}
+          entry={noteEntry}
+          drafts={props.sessionChoices}
+          record={recordOnScreen}
+          onPath={sessionOnPath}
+          general={sessionGeneral}
+          selections={props.selections}
+          tagsById={tagsById}
+          pathChanged={pathChanged}
+        />
       )}
       {/* O Finalizar fica fora do <form>, ligado por form=: o treino entra
           entre os campos e o botão sem ficar dentro do formulário */}

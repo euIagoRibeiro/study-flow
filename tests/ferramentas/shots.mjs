@@ -54,7 +54,7 @@ await page.evaluateOnNewDocument((t) => {
 if (process.argv.includes('--sem-selecoes')) {
   await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
-    style.textContent = '[data-selection-block], [data-selection-chips], [data-session-selections], [data-session-choices] { display: none !important; }'
+    style.textContent = '[data-selection-block], [data-selection-chips], [data-session-selections], [data-session-choices], [data-timer-choices] { display: none !important; }'
     document.head.append(style)
   }))
 }

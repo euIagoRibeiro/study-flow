@@ -17,6 +17,7 @@ import TagsPage from './pages/TagsPage'
 import TaskListPage from './pages/TaskListPage'
 import type {
   ExecutionChanges,
+  ExecutionSelection,
   Exercise,
   ExerciseActions,
   LoadStatus,
@@ -417,6 +418,16 @@ function App(props: { onLogout: () => Promise<void> }) {
     replaceTimeEntry(await timeEntriesApi.saveTimeEntryNote(id, note))
   }
 
+  // As escolhas do cronômetro reafirmadas no estado (só o campo selections), depois de gravadas: uma resposta
+  // de Pausar ou Finalizar que chegou depois pode ter trazido as de antes
+  function keepSessionSelections(id: string, selections: ExecutionSelection[]) {
+    setTimeEntries((current) =>
+      current.map((entry) =>
+        entry.id === id ? { ...entry, selections } : entry,
+      ),
+    )
+  }
+
   // Escolhas próprias da sessão (erro sobe pro TimeEntryEditForm). Troca SÓ o campo selections da sessão
   // que já está no estado, como a nota do cronômetro: a resposta atrasada não pode desfazer um Pausar
   async function saveTimeEntrySelections(id: string, optionIds: string[]) {
@@ -809,6 +820,8 @@ function App(props: { onLogout: () => Promise<void> }) {
               onUndoFinishExecution={undoFinishExecution}
               onSaveSessionNote={saveSessionNote}
               onKeepSessionNote={keepSessionNote}
+              onSaveSessionSelections={saveTimeEntrySelections}
+              onKeepSessionSelections={keepSessionSelections}
             />
           }
         />

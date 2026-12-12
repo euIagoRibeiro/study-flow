@@ -75,7 +75,10 @@ const measure = (page) => page.evaluate(`(() => {
     // o estado fica na linha do contador (mesmo topo) e o espaço até o "O que foi feito" não é um buraco
     statusRow: status && status.textContent.trim() ? Math.abs(rect(status).top - rect(counter).top) : null,
     statusRight: status ? rect(status).right <= b.right + 0.5 && rect(status).left >= rect(counter).right - 0.5 : null,
-    gapToNext: desc ? rect(desc.closest('label')).top - b.bottom : null,
+    // Desde o passo 5 das seleções por sessão o que vem logo depois da nota é o bloco "Esta sessão" (antes era o
+    // "O que foi feito"): a regra continua a mesma, nenhuma linha vazia reservada embaixo da nota
+    gapToNext: block.nextElementSibling ? rect(block.nextElementSibling).top - b.bottom : null,
+    nextIsSessionBlock: block.nextElementSibling?.matches('[data-timer-choices]') ?? false,
     contrast: {
       label: ratio(label), counter: ratio(counter), status: status && status.textContent.trim() ? ratio(status) : null,
       others: others ? ratio(others) : null, alert: alert ? ratio(alert) : null,
@@ -167,7 +170,7 @@ try {
       await page.evaluate(() => { window.__fake = true })
       let m = await measure(page)
       heights.vazio = m.height
-      check(m.gapToNext !== null && m.gapToNext <= 20, `${tag} vazio: ${m.gapToNext}px entre a nota e o "O que foi feito" (esperado ≤ 20: sem reserva de linha sobrando)`)
+      check(m.gapToNext !== null && m.gapToNext <= 20 && m.nextIsSessionBlock, `${tag} vazio: ${m.gapToNext}px entre a nota e o bloco "Esta sessão", logo abaixo dela (esperado ≤ 20: sem reserva de linha sobrando)`)
       const base = m
       check(m.overflowX <= 0 && m.blockInside && m.kidsInside && m.kidsInBlock && !m.overlap, `${tag} vazio: dentro da tela ${JSON.stringify({ o: m.overflowX, b: m.blockInside, k: m.kidsInside, kb: m.kidsInBlock, ov: m.overlap })}`)
       check(Math.abs(m.fieldWidth - m.descWidth) < 0.6, `${tag} vazio: o campo (${m.fieldWidth}) não tem a largura do "O que foi feito" (${m.descWidth})`)

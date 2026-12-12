@@ -234,3 +234,30 @@ export function pathWarningWithSessions(
     ? `${recordWarning.slice(0, -1)}, e ${sessions}.`
     : `Salvar com esse caminho vai remover ${sessions}.`
 }
+
+// As mesmas escolhas, em qualquer ordem (seleção a seleção, opções em qualquer ordem)
+export function sameLists(a: ExecutionSelection[], b: ExecutionSelection[]) {
+  return (
+    a.length === b.length &&
+    a.every((item) =>
+      b.some(
+        (other) =>
+          other.selectionId === item.selectionId &&
+          sameIds(other.optionIds, item.optionIds),
+      ),
+    )
+  )
+}
+
+const SUMMARY_MAX = 2
+
+// A linha recolhida do cronômetro: "Esta sessão: segue o registro", ou as próprias que diferem do registro,
+// "Esta sessão: Natureza: prática · Meio: papel" (até 2, e "e mais N"), na ordem dos chips (de quem chama)
+export function sessionSummary(chips: Chip[]): string {
+  if (chips.length === 0) return 'Esta sessão: segue o registro'
+  const named = chips
+    .slice(0, SUMMARY_MAX)
+    .map((chip) => `${chip.name}: ${chip.options.join(', ')}`)
+  const more = chips.length - named.length
+  return `Esta sessão: ${named.join(' · ')}${more > 0 ? ` e mais ${more}` : ''}`
+}
