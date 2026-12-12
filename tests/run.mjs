@@ -24,7 +24,7 @@ const groups = {
     'protecoes-test.mjs', 'db-ssl-test.mjs', 'cache-test.mjs', 'vercel-config-test.mjs',
     'run-uso-test.mjs', 'sessao-excluir-test.mjs', 'sessao-corrida-test.mjs', 'medidas-painel-test.mjs', 'medidas-contexto-test.mjs',
     'server-timeouts-test.mjs', 'notas-test.mjs', 'sessao-selecoes-leitura-test.mjs',
-    'sessao-selecoes-escrita-test.mjs', 'sugestao-sessao-test.mjs'],
+    'sessao-selecoes-escrita-test.mjs', 'sugestao-sessao-test.mjs', 'tempo-selecao-test.mjs'],
   telas: [
     'p4a-tags.mjs', 'p4b-forms.mjs', 'a1d-forms.mjs', 'minutes-fix.mjs',
     'm4-tags.mjs', 'm5-forms.mjs', 'chip-fix.mjs', 'a3d-tags.mjs', 'a3e1.mjs',

@@ -305,6 +305,124 @@ dashboardRouter.get('/tempo-por-tags', async (req, res) => {
   res.json(result.rows[0])
 })
 
+// Por seleção, contado POR SESSÃO (tempo dedicado). O valor de cada sessão é por seleção: a escolha
+// própria dela, se tem uma pra seleção; senão a do registro. A estimada nunca tem própria (banco), então
+// herda; a rodando entra com as dela, até o "até". Arquivadas contam (é histórico).
+// $3/$4 = a tag do filtro e o nível dela (NULL = tudo): nível 1 pela raiz do registro, exato; 2/3 pela
+// subárvore, como em tempo-por-tags, com EXISTS (o registro chega por duas ligações). A base de uma
+// seleção = as sessões em que ela vale pelo caminho do registro (a global em toda; a de uma tag, quando a
+// tag é a raiz ou está no fechamento). "com_alguma" conta cada sessão UMA vez (na múltipla, a mesma
+// sessão está em várias opções). Seleção sem tempo escolhido não aparece
+export const TIME_BY_SELECTION = `WITH ${RECORTE},
+  escopo AS (
+    SELECT r.sessao, r.execucao, r.ini, r.fim, e.root_tag_id
+    FROM recorte r JOIN task_executions e ON e.id = r.execucao
+    WHERE $3::uuid IS NULL
+       OR ($4::int = 1 AND e.root_tag_id = $3::uuid)
+       OR ($4::int > 1 AND EXISTS (
+         SELECT 1 FROM task_execution_tags et
+         JOIN tags t ON t.id = et.tag_id
+         LEFT JOIN tags p ON p.id = t.parent_id
+         WHERE et.task_execution_id = r.execucao
+           AND (t.id = $3::uuid OR t.parent_id = $3::uuid OR p.parent_id = $3::uuid)))
+  ),
+  base AS (
+    SELECT s.id AS selecao, r.sessao, r.ini, r.fim
+    FROM escopo r JOIN selections s
+      ON s.tag_id IS NULL OR s.tag_id = r.root_tag_id
+      OR EXISTS (SELECT 1 FROM task_execution_tags et
+                 WHERE et.task_execution_id = r.execucao AND et.tag_id = s.tag_id)
+  ),
+  efetivas AS (
+    SELECT r.sessao, x.selection_id AS selecao, x.option_id AS opcao
+    FROM escopo r JOIN time_entry_selections x ON x.time_entry_id = r.sessao
+    UNION ALL
+    SELECT r.sessao, es.selection_id, es.option_id
+    FROM escopo r JOIN execution_selections es ON es.task_execution_id = r.execucao
+    WHERE NOT EXISTS (SELECT 1 FROM time_entry_selections x
+                      WHERE x.time_entry_id = r.sessao AND x.selection_id = es.selection_id)
+  ),
+  por_opcao AS (
+    SELECT f.selecao, f.opcao, ${seconds('sum(r.fim - r.ini)')} AS seconds
+    FROM efetivas f JOIN escopo r ON r.sessao = f.sessao
+    GROUP BY f.selecao, f.opcao
+  ),
+  com_alguma AS (
+    SELECT u.selecao, ${seconds('sum(r.fim - r.ini)')} AS seconds
+    FROM (SELECT DISTINCT selecao, sessao FROM efetivas) u JOIN escopo r ON r.sessao = u.sessao
+    GROUP BY u.selecao
+  ),
+  nenhuma AS (
+    SELECT b.selecao, ${seconds('sum(b.fim - b.ini)')} AS seconds
+    FROM base b
+    WHERE NOT EXISTS (SELECT 1 FROM efetivas f WHERE f.selecao = b.selecao AND f.sessao = b.sessao)
+    GROUP BY b.selecao
+  )
+  SELECT s.id AS "selectionId", s.multiple, c.seconds AS "chosenSeconds",
+         COALESCE(n.seconds, 0) AS "noneSeconds",
+         (SELECT json_agg(json_build_object('optionId', p.opcao, 'seconds', p.seconds)
+                          ORDER BY p.seconds DESC, o.position, p.opcao)
+          FROM por_opcao p JOIN selection_options o ON o.id = p.opcao
+          WHERE p.selecao = s.id) AS options
+  FROM com_alguma c JOIN selections s ON s.id = c.selecao
+  LEFT JOIN nenhuma n ON n.selecao = s.id
+  WHERE c.seconds > 0
+  ORDER BY lower(s.name), s.id`
+
+// A resposta da rota, a partir do TIME_BY_SELECTION (db = o pool ou um cliente numa transação). "(nenhuma)" é
+// a opção null, na ordem do tempo (no empate, por último). Total = soma dos itens: na única, o tempo
+// escolhido é a soma das opções; nas duas, a base é o escolhido mais a "(nenhuma)"
+export async function selectionTimes(db, de, ate, tag = null) {
+  const { rows } = await db.query(TIME_BY_SELECTION, [
+    de,
+    ate,
+    tag?.id ?? null,
+    tag?.level ?? null,
+  ])
+  return rows.map((row) => {
+    const chosen = row.multiple ? row.chosenSeconds : total(row.options)
+    const none =
+      row.noneSeconds > 0 ? [{ optionId: null, seconds: row.noneSeconds }] : []
+    return {
+      selectionId: row.selectionId,
+      multiple: row.multiple,
+      baseSeconds: chosen + row.noneSeconds,
+      chosenSeconds: chosen,
+      // sort é estável: as opções seguem a ordem do SQL
+      options: [...row.options, ...none].sort(
+        (a, b) =>
+          b.seconds - a.seconds ||
+          (a.optionId === null) - (b.optionId === null),
+      ),
+    }
+  })
+}
+
+const tagFilterSchema = z.object({
+  tag: z
+    .string('tag precisa ser um uuid')
+    .refine(isUuid, 'tag precisa ser um uuid')
+    .optional(),
+})
+
+dashboardRouter.get('/tempo-por-selecao', async (req, res) => {
+  const period = await readPeriod(req, res)
+  if (!period) return
+  const { error, data } = validate(tagFilterSchema, req.query)
+  if (error) return res.status(400).json({ error })
+  let tag = null
+  if (data.tag !== undefined) {
+    const found = await pool.query('SELECT id, level FROM tags WHERE id = $1', [
+      data.tag,
+    ])
+    if (found.rowCount === 0) {
+      return res.status(404).json({ error: 'Tag não encontrada' })
+    }
+    tag = found.rows[0]
+  }
+  res.json({ items: await selectionTimes(pool, period.de, period.ate, tag) })
+})
+
 // Medidas: quantidades gravadas nos registros. A data é a do REGISTRO (completed_at em
 // [de, ate); aberto não entra), não a das sessões. A medida é a GRAVADA no registro
 // (execution_measures.measure_id), nunca a atual da tag. Medidas e tipos agrupam por
