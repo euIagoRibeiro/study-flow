@@ -156,15 +156,42 @@ selectionsRouter.get('/', async (req, res) => {
 })
 
 // Sugestão: pra cada seleção ativa que vale no caminho, as opções ATIVAS do
-// último registro concluído com a MESMA folha que a escolheu; sem nenhum,
-// o último da mesma raiz. "Mesma folha": nível 3, o registro tem a tag;
-// nível 2, tem a tag e nenhuma filha dela; a raiz, nenhuma subtag
-const SUGGESTION = `WITH path AS (
+// seu ÚLTIMO USO EFETIVO, nos registros concluídos com a MESMA folha; sem
+// nenhum, os da mesma raiz. "Mesma folha": nível 3, o registro tem a tag;
+// nível 2, tem a tag e nenhuma filha dela; a raiz, nenhuma subtag.
+// Um uso é uma sessão real e o valor que valia nela: a escolha própria da
+// sessão, se ela tem uma pra seleção, senão a do registro; registro sem
+// sessão real conta uma vez, com a dele. Ordem: a do registro (mesma folha,
+// "Quando", criação, id) e, dentro dele, a sessão mais recente. Sem nenhuma
+// escolha própria de sessão, a resposta é a de antes (o último registro)
+export const SUGGESTION = `WITH path AS (
     SELECT $1::uuid AS id
     UNION SELECT $2::uuid
     UNION SELECT parent_id FROM tags WHERE id = $2::uuid),
+  uses AS (
+    SELECT tes.selection_id, tes.option_id, tes.task_execution_id,
+           te.started_at AS entry_started, te.id AS entry_id
+    FROM time_entry_selections tes
+    JOIN time_entries te ON te.id = tes.time_entry_id
+    UNION ALL
+    SELECT es.selection_id, es.option_id, es.task_execution_id,
+           te.started_at, te.id
+    FROM execution_selections es
+    JOIN time_entries te
+      ON te.task_execution_id = es.task_execution_id AND NOT te.estimated
+    WHERE NOT EXISTS (
+      SELECT 1 FROM time_entry_selections x
+      WHERE x.time_entry_id = te.id AND x.selection_id = es.selection_id)
+    UNION ALL
+    SELECT es.selection_id, es.option_id, es.task_execution_id,
+           NULL::timestamptz, NULL::uuid
+    FROM execution_selections es
+    WHERE NOT EXISTS (
+      SELECT 1 FROM time_entries te
+      WHERE te.task_execution_id = es.task_execution_id AND NOT te.estimated)),
   choices AS (
-    SELECT es.selection_id, es.task_execution_id, e.completed_at, e.created_at,
+    SELECT u.selection_id, u.task_execution_id, u.entry_started, u.entry_id,
+      e.completed_at, e.created_at,
       CASE $3::int
         WHEN 1 THEN NOT EXISTS (
           SELECT 1 FROM task_execution_tags et WHERE et.task_execution_id = e.id)
@@ -178,24 +205,28 @@ const SUGGESTION = `WITH path AS (
           SELECT 1 FROM task_execution_tags et
           WHERE et.task_execution_id = e.id AND et.tag_id = $2::uuid)
       END AS same_leaf
-    FROM execution_selections es
-    JOIN selections s ON s.id = es.selection_id AND s.active
-    JOIN selection_options o ON o.id = es.option_id AND o.active
-    JOIN task_executions e ON e.id = es.task_execution_id
+    FROM uses u
+    JOIN selections s ON s.id = u.selection_id AND s.active
+    JOIN selection_options o ON o.id = u.option_id AND o.active
+    JOIN task_executions e ON e.id = u.task_execution_id
     WHERE e.completed_at IS NOT NULL AND e.root_tag_id = $1::uuid
       AND (s.tag_id IS NULL OR s.tag_id IN (SELECT id FROM path))),
   picked AS (
-    SELECT DISTINCT ON (selection_id) selection_id, task_execution_id, same_leaf
+    SELECT DISTINCT ON (selection_id) selection_id, task_execution_id,
+           entry_id, same_leaf
     FROM choices
     ORDER BY selection_id, same_leaf DESC, completed_at DESC, created_at DESC,
-             task_execution_id DESC)
+             task_execution_id DESC, entry_started DESC NULLS LAST,
+             entry_id DESC NULLS LAST)
   SELECT p.selection_id AS "selectionId",
-         array_agg(es.option_id ORDER BY o.position) AS "optionIds",
+         array_agg(u.option_id ORDER BY o.position) AS "optionIds",
          CASE WHEN p.same_leaf THEN 'path' ELSE 'root' END AS "from"
   FROM picked p
-  JOIN execution_selections es
-    ON es.task_execution_id = p.task_execution_id AND es.selection_id = p.selection_id
-  JOIN selection_options o ON o.id = es.option_id AND o.active
+  JOIN uses u
+    ON u.task_execution_id = p.task_execution_id
+   AND u.selection_id = p.selection_id
+   AND u.entry_id IS NOT DISTINCT FROM p.entry_id
+  JOIN selection_options o ON o.id = u.option_id AND o.active
   JOIN selections s ON s.id = p.selection_id
   GROUP BY p.selection_id, p.same_leaf, s.name
   ORDER BY lower(s.name), p.selection_id`
