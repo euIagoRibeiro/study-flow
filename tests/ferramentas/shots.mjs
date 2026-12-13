@@ -201,6 +201,30 @@ for (const [name, path] of pages) {
     await page.screenshot({ path: join(out, `${name}-${width}.png`), fullPage: true })
   }
 }
+// Comparar tags com as barras (fase 3 do passo 6): o mês do relógio congelado, 5 tags do seed (raiz e
+// filha aninhadas, caminho longo de 3 níveis, uma de 2 níveis, uma sem tempo), claro e escuro
+{
+  const day = new Date(frozen)
+  const start = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-01`
+  const ids = ['100', '110', '312', '510', '621'].map((n) => `5eed0000-0000-4000-9000-000000000${n}`)
+  for (const scheme of ['light', 'dark']) {
+    await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }])
+    for (const width of [320, 375, 768, 1280]) {
+      await page.setViewport({ width, height: 800 })
+      await page.goto(`${APP}/painel?periodo=mes&inicio=${start}&tags=${ids.join(',')}`, { waitUntil: 'networkidle0' })
+      const bars = await page.evaluate(() => {
+        const section = document.querySelector('section[aria-label="Comparar tags"]')
+        return section ? section.querySelectorAll('[role="img"] > div').length : -1
+      })
+      if (bars !== 5) throw new Error(`Comparar tags: esperava 5 barras, achei ${bars}`)
+      const name = `painel-comparar-${scheme === 'dark' ? 'escuro' : 'claro'}-${width}`
+      await page.screenshot({ path: join(out, `${name}.png`), fullPage: true })
+      const section = await page.$('section[aria-label="Comparar tags"]')
+      await section.screenshot({ path: join(out, `${name}-secao.png`), captureBeyondViewport: true })
+    }
+  }
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])
+}
 // Sessões abertas nos 10 primeiros cartões do Histórico (a página inteira ficaria alta demais)
 for (const width of [320, 375, 768, 1280]) {
   await page.setViewport({ width, height: 800 })

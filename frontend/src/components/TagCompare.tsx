@@ -19,6 +19,7 @@ import { compareNames, indexTags, tagLineage, tagPath } from '../tags'
 import type { Tag } from '../types'
 import { useFetched } from '../useFetched'
 import { plain } from '../workouts'
+import HorizontalBars from './HorizontalBars'
 import TimeTable from './TimeTable'
 
 const MAX_RESULTS = 8
@@ -31,43 +32,6 @@ const removeButtonClass = `inline-flex h-8 w-8 shrink-0 items-center justify-cen
 type Times = {
   items: { tagId: string; seconds: number }[]
   unionSeconds: number
-}
-
-// Barras horizontais em HTML (não SVG): o caminho completo precisa quebrar
-// linha, e texto de SVG não quebra (sairia cortado pelo viewBox). Não fingem
-// somar 100% (tags aninhadas se sobrepõem). Cor pela ORDEM DA ESCOLHA, que
-// não muda ao trocar o período; o rótulo e o valor ficam fora da cor
-function TagBars(props: {
-  bars: { key: string; name: string; seconds: number; color: string }[]
-}) {
-  const max = Math.max(...props.bars.map((b) => b.seconds), 1)
-  return (
-    <div
-      role="img"
-      aria-label="Barras do tempo por tag escolhida (os números estão na tabela abaixo)"
-      className="flex flex-col gap-2.5"
-    >
-      {props.bars.map((bar) => (
-        <div key={bar.key} className="flex flex-col gap-1">
-          <span className="font-dados text-meta break-words">{bar.name}</span>
-          <div className="flex items-center gap-2">
-            <div className="h-3 min-w-0 flex-1">
-              <div
-                className="h-3 rounded-sm"
-                style={{
-                  width: `${(bar.seconds / max) * 100}%`,
-                  backgroundColor: bar.color,
-                }}
-              />
-            </div>
-            <span className="w-14 shrink-0 text-right font-dados text-meta tabular-nums">
-              {formatDuration(bar.seconds * 1000)}
-            </span>
-          </div>
-        </div>
-      ))}
-    </div>
-  )
 }
 
 // Comparar tags (Painel v2): até 5 caminhos de qualquer nível, escolhidos
@@ -241,8 +205,11 @@ function TagCompare(props: {
             </div>
           ) : (
             <>
+              {/* Tags aninhadas se sobrepõem; cor pela ORDEM DA ESCOLHA, que
+                  não muda ao trocar o período */}
               {data.current.unionSeconds > 0 && (
-                <TagBars
+                <HorizontalBars
+                  label="Barras do tempo por tag escolhida (os números estão na tabela abaixo)"
                   bars={chosen.map((tag, i) => ({
                     key: tag.id,
                     name: tagPath(tag, byId),
