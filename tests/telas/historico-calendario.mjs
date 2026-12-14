@@ -162,6 +162,17 @@ try {
   bad = Object.entries(s.info).filter(([key, i]) => i.label !== labelOf(key, realCount(key, 'daily')))
   check('os marcadores respeitam a Frequência ("Diária"), com o calendário aberto', bad.length === 0, bad.slice(0, 2).map(([k, i]) => `${k}:${i.label}`).join(' | '))
   check('depois de trocar a Frequência, exatamente um elemento tabulável na grade', one(s), `${s.tabbable}`)
+  // Filtro de tags: os marcadores respeitam também as tags (o contexto com mais registros reais, pela raiz do registro)
+  const rootCounts = new Map()
+  for (const e of real) if (e.rootTagId) rootCounts.set(e.rootTagId, (rootCounts.get(e.rootTagId) ?? 0) + 1)
+  const busyRoot = [...rootCounts].sort((a, b) => b[1] - a[1])[0]?.[0]
+  if (!busyRoot) throw new Error('nenhum registro real com tag')
+  const rootCount = (key) => real.filter((e) => keyOf(e.completedAt) === key && e.rootTagId === busyRoot).length
+  await openCalendar(`?tags=${busyRoot}`)
+  s = await state()
+  bad = Object.entries(s.info).filter(([key, i]) => i.label !== labelOf(key, rootCount(key)) || (i.disabled === 'true') !== (rootCount(key) === 0))
+  const differs = Object.keys(s.info).some((k) => rootCount(k) !== realCount(k))
+  check('com ?tags=, os marcadores contam só os registros do contexto (e isso muda algum dia do mês)', bad.length === 0 && differs, bad.slice(0, 2).map(([k, i]) => `${k}:${i.label}`).join(' | '))
 
   // ---------- 3. mês aberto: dia ativo, e o foco ao abrir nele
   const oldDay = [...new Set(real.map((e) => keyOf(e.completedAt)))].filter((k) => k.slice(0, 7) !== todayKey.slice(0, 7)).sort().at(-1)

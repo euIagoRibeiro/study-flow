@@ -2,7 +2,8 @@
 // (320 a 1280), claro e escuro, janela real (com a barra de rolagem clássica). A memória é posta direto no localStorage
 // (nada é gravado no servidor). Confere:
 //  - "Ver tudo": um só botão, dentro da tela, ≥ 44 px de altura, sem rolagem lateral, contraste do texto ≥ 4,5:1 no pixel,
-//    anel de foco inteiro (por Tab); aparece com o dia sem registro e com Período/Frequência sem registro; some com tudo padrão;
+//    anel de foco inteiro (por Tab); aparece com o dia sem registro, com Período/Frequência sem registro e só com tags (?tags=)
+//    sem registro; some com tudo padrão;
 //  - marcador: com Frequência ≠ Todas o texto do seletor fica num chip (fundo com ≥ 3:1 contra o fundo da página, texto
 //    ≥ 4,5:1 contra o fundo do chip, 36 px de altura, alvo do <select> ≥ 44 px) e com Todas não há fundo; a faixa de filtros
 //    NÃO muda de altura entre as duas; o anel de foco do seletor aparece inteiro;
@@ -32,6 +33,9 @@ const freqToday = new Set(executions.filter((e) => keyOf(e.completedAt) === toda
 const freqEmptyToday = ['monthly', 'weekly', 'daily', 'none'].find((f) => !freqToday.has(f))
 if (!emptyDay || !freqEmptyToday) throw new Error(`o seed não oferece dia vazio (${emptyDay}) nem frequência sem registro hoje (${freqEmptyToday})`)
 const someFreq = 'weekly'
+// Uma tag sem registro (nem como raiz nem no caminho): ?tags= dela = lista vazia só pelas tags
+const emptyTag = (await (await apiFetch(`${API}/tags`)).json()).find((t) => !executions.some((e) => e.rootTagId === t.id || e.tagIds.includes(t.id)))
+if (!emptyTag) throw new Error('o seed não oferece tag sem registro')
 
 const widths = [320, 360, 640, 768, 1280]
 
@@ -112,6 +116,7 @@ try {
         ['periodo-frequencia', JSON.stringify({ period: 'today', frequency: freqEmptyToday }), ''],
         ['dia', null, `?dia=${emptyDay}`],
         ['dia-e-frequencia', JSON.stringify({ period: 'all', frequency: freqEmptyToday }), `?dia=${emptyDay}`],
+        ['tags', null, `?tags=${emptyTag.id}`],
       ]) {
         await page.goto(`${APP}/historico`, { waitUntil: 'domcontentloaded' })
         await setMemory(page, memory)
@@ -123,8 +128,8 @@ try {
         if (m.count !== 1) continue
         check(m.h >= 44 - 0.5, `${tag}: altura ${m.h} (esperado ≥ 44)`)
         check(m.msgInside, `${tag}: a frase da lista vazia estoura a tela ("${m.msg}")`)
-        const want = { 'periodo-frequencia': /^Nenhum registro hoje (com|sem) frequência( \w+)?\.$/, dia: /^Nenhum registro em [^,]+, [^.]+\.$/, 'dia-e-frequencia': /^Nenhum registro em [^,]+, \S+ \S+ (com|sem) frequência( \w+)?\.$/ }[name]
-        check(want.test(m.msg) && (name !== 'dia' || !m.msg.includes('frequência')), `${tag}: a frase não diz os filtros ativos como esperado: "${m.msg}"`)
+        const want = { 'periodo-frequencia': /^Nenhum registro hoje (com|sem) frequência( \w+)?\.$/, dia: /^Nenhum registro em [^,]+, [^.]+\.$/, 'dia-e-frequencia': /^Nenhum registro em [^,]+, \S+ \S+ (com|sem) frequência( \w+)?\.$/, tags: /^Nenhum registro de \S[^.]*\.$/ }[name]
+        check(want.test(m.msg) && (name !== 'dia' || !m.msg.includes('frequência')) && (name !== 'tags' || !m.msg.includes('frequência')), `${tag}: a frase não diz os filtros ativos como esperado: "${m.msg}"`)
         check(m.inside, `${tag}: o botão não cabe na tela`)
         check(m.overflowX <= 0, `${tag}: rolagem lateral de ${m.overflowX}px`)
         check(m.contrast >= 4.5, `${tag}: contraste do texto ${m.contrast.toFixed(2)} (esperado ≥ 4,5)`)

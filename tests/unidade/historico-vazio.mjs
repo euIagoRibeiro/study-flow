@@ -30,6 +30,14 @@ same('?dia= com Frequência, hoje', msg('hoje', 'all', 'weekly'), 'Nenhum regist
 same('?dia= com Frequência, outro dia (sem vírgula extra)', msg('sex, 20 nov', 'all', 'monthly'), 'Nenhum registro em sex, 20 nov com frequência mensal.')
 same('?dia= com "sem frequência"', msg('ontem', 'all', 'none'), 'Nenhum registro ontem sem frequência.')
 
+// Com tags (caminhos já em texto): entram antes do quando e do como
+const t = (tags, day, period, frequency) => emptyHistoryMessage({ day, period, frequency, tags })
+same('uma tag', t(['Idiomas › Inglês'], null, 'month', 'all'), 'Nenhum registro de Idiomas › Inglês neste mês.')
+same('duas tags, Hoje e diária', t(['Idiomas', 'Música'], null, 'today', 'daily'), 'Nenhum registro de Idiomas ou Música hoje com frequência diária.')
+same('três tags com ?dia=', t(['A', 'B', 'C'], 'sex, 20 nov', 'all', 'all'), 'Nenhum registro das 3 tags escolhidas em sex, 20 nov.')
+same('só tags, sem Período nem Frequência', t(['Música'], null, 'all', 'all'), 'Nenhum registro de Música.')
+same('lista de tags vazia = sem tags', t([], null, 'all', 'all'), 'Nenhuma execução encontrada com esses filtros.')
+
 // As 25 combinações, pela regra de gramática (Período + Frequência), uma a uma
 const periods = [['all', null], ['today', 'hoje'], ['7d', 'nos últimos 7 dias'], ['month', 'neste mês'], ['year', 'neste ano']]
 const frequencies = [['all', null], ['none', 'sem frequência'], ['daily', 'com frequência diária'], ['weekly', 'com frequência semanal'], ['monthly', 'com frequência mensal']]

@@ -13,7 +13,8 @@
 // --sem-segundos, pros tempos do Histórico e o "antes:" do cronômetro;
 // --sem-medidas-linhas, pras linhas de medida da tabela de contextos do Painel (MA2b);
 // --sem-medidas, pra seção "Medidas" do Painel (MA4): as outras telas têm que dar 0 pixels, e no
-// Painel só muda a partir da seção (o "antes" é a mesma árvore com a seção escondida, sem stash)
+// Painel só muda a partir da seção (o "antes" é a mesma árvore com a seção escondida, sem stash);
+// --sem-tag-filtro, pro gatilho "Tags" do Histórico (a linha dele some e a faixa volta à altura de antes)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { APP, CHROME, OUT as here } from '../config.mjs'
@@ -55,6 +56,14 @@ if (process.argv.includes('--sem-selecoes')) {
   await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
     style.textContent = '[data-selection-block], [data-selection-chips], [data-session-selections], [data-session-choices], [data-timer-choices], section[aria-label="Seleções"] { display: none !important; }'
+    document.head.append(style)
+  }))
+}
+// Com --sem-tag-filtro, esconde o gatilho do filtro de tags do Histórico (o painel só abre por ele)
+if (process.argv.includes('--sem-tag-filtro')) {
+  await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style')
+    style.textContent = '[data-tag-filter] { display: none !important; }'
     document.head.append(style)
   }))
 }
@@ -239,6 +248,23 @@ for (const width of [320, 375, 768, 1280]) {
   const height = await page.evaluate(() => Math.ceil([...document.querySelectorAll('main article')][9].getBoundingClientRect().bottom + scrollY) + 8)
   const useful = await page.evaluate(() => document.documentElement.clientWidth)
   await page.screenshot({ path: join(out, `historico-sessoes-${width}.png`), clip: { x: 0, y: 0, width: useful, height }, captureBeyondViewport: true })
+}
+// Filtro de tags do Histórico: com uma tag (o contexto 5eed…100) e com o painel aberto e o 1º contexto aberto; só existe
+// no código que tem o filtro (no "antes" do HEAD, sem o gatilho, não sai foto). Recorte dos primeiros 1000 px
+for (const width of [320, 375, 768, 1280]) {
+  if (process.argv.includes('--sem-tag-filtro')) break
+  await page.setViewport({ width, height: 800 })
+  await page.goto(`${APP}/historico?tags=5eed0000-0000-4000-9000-000000000100`, { waitUntil: 'networkidle0' })
+  if (!(await page.$('button[aria-label^="Tags:"]'))) break
+  const useful = await page.evaluate(() => document.documentElement.clientWidth)
+  await page.screenshot({ path: join(out, `historico-tags-uma-${width}.png`), clip: { x: 0, y: 0, width: useful, height: 1000 }, captureBeyondViewport: true })
+  await page.goto(`${APP}/historico`, { waitUntil: 'networkidle0' })
+  await page.evaluate(() => document.querySelector('button[aria-label^="Tags:"]').click())
+  await page.waitForSelector('fieldset[id]')
+  await page.evaluate(() => document.querySelector('fieldset[id] button[aria-label^="Subtags de"]')?.click())
+  await new Promise((r) => setTimeout(r, 200))
+  const bottom = await page.evaluate(() => Math.ceil(document.querySelector('fieldset[id]').getBoundingClientRect().bottom + scrollY) + 16)
+  await page.screenshot({ path: join(out, `historico-tags-painel-${width}.png`), clip: { x: 0, y: 0, width: useful, height: bottom }, captureBeyondViewport: true })
 }
 await browser.close()
 console.log(`prints em ${label}/`)

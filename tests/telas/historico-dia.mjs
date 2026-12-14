@@ -5,6 +5,7 @@
 // continua valendo; 5) tocar em QUALQUER chip de Período (até no que já está guardado, e com o dia inválido) remove o
 // parâmetro; 6) mensagens de dia vazio; 7) "Limpar": remove só o parâmetro (replace, a Frequência fica), foco no chip do
 // Período; 8) recarregar mantém o dia, voltar do navegador restaura, a aba do menu abre sem dia.
+// 9) com ?tags=: dia E tags, e "Limpar" mantém as tags.
 // Cria um registro e o apaga no finally (contagens do banco conferidas antes e depois).
 // Uso: node --env-file=backend/.env tests/telas/historico-dia.mjs
 import pg from 'pg'
@@ -273,6 +274,27 @@ try {
   await settle()
   s = await state()
   check('Limpar volta ao Período guardado ("Hoje"): chip marcado, registros de hoje, foco nele', s.pressed.join('|') === 'Hoje' && s.cards === ofDay(todayKey).length && s.active === 'Hoje', `${s.pressed} ${s.cards}/${ofDay(todayKey).length} ${s.active}`)
+
+  // ---------- 9. o dia com o filtro de tags (?tags=): combinam em E, e escolher ou limpar o dia mantém as tags
+  await tapChip('Tudo')
+  const rootOnBusy = ofDay(busyDay).find((e) => e.rootTagId !== null)?.rootTagId
+  if (!rootOnBusy) throw new Error(`nenhum registro com tag em ${busyDay}`)
+  const withRoot = (list) => list.filter((e) => e.rootTagId === rootOnBusy).length
+  await open(`?tags=${rootOnBusy}&dia=${busyDay}`)
+  s = await state()
+  check('dia E tags: só os registros do dia sob o contexto', s.cards === withRoot(ofDay(busyDay)), `${s.cards} / ${withRoot(ofDay(busyDay))}`)
+  await page.evaluate(() => document.querySelector('button[aria-label="Limpar filtro do dia"]').click())
+  await page.waitForFunction(() => !document.querySelector('button[aria-label="Limpar filtro do dia"]'))
+  await settle()
+  s = await state()
+  check('Limpar o dia mantém as tags', s.where === `/historico?tags=${rootOnBusy}` && s.cards === withRoot(all), `${s.where} ${s.cards}/${withRoot(all)}`)
+  await page.evaluate((url) => {
+    history.pushState({ usr: null, key: `dia-${Date.now()}`, idx: (history.state?.idx ?? 0) + 1 }, '', url)
+    window.dispatchEvent(new PopStateEvent('popstate', { state: history.state }))
+  }, `/historico?tags=${rootOnBusy}&dia=${busyDay}`)
+  await page.waitForSelector('button[aria-label="Limpar filtro do dia"]')
+  await settle()
+  check('com tags, um dia novo na URL continua filtrando pelas tags', (await state()).cards === withRoot(ofDay(busyDay)), String((await state()).cards))
 
   check('nada foi gravado pela tela', writes.length === 0, writes.join(' | '))
 } finally {

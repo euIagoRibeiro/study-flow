@@ -10,6 +10,9 @@ import FrequencySelect, {
   type FrequencyFilter,
 } from '../components/FrequencySelect'
 import { readHistoryFilters, writeHistoryFilters } from '../historyFilters'
+import { matchesTags, readTagParam, recordsAndDays } from '../historyTags'
+import TagFilter from '../components/TagFilter'
+import { indexTags, tagPath } from '../tags'
 import {
   formatDayLabel,
   localDayKey,
@@ -95,6 +98,11 @@ function HistoricoPage(props: {
   const rawDay = searchParams.get('dia')
   const day = rawDay !== null && isDayKey(rawDay) ? rawDay : null
 
+  // ?tags=id1,id2: qualquer uma, cada uma com a subárvore; id que não existe é ignorado
+  const byId = indexTags(props.tags)
+  const parentOf = new Map(props.tags.map((t) => [t.id, t.parentId]))
+  const chosenTags = readTagParam(searchParams.get('tags'), parentOf)
+
   // O dia substitui o Período (o estado dele fica guardado); a Frequência continua valendo
   const filtered = props.executions.filter(isCompleted).filter(
     (execution) =>
@@ -103,16 +111,19 @@ function HistoricoPage(props: {
         : matchesPeriod(execution.completedAt, period)) &&
       // Filtra pelo snapshot (taskFrequencyAtTime), nunca pela frequência
       // atual da tarefa — mesmo princípio do resto do app
-      (frequency === 'all' || execution.taskFrequencyAtTime === frequency),
+      (frequency === 'all' || execution.taskFrequencyAtTime === frequency) &&
+      matchesTags(execution, chosenTags, parentOf),
   )
 
-  // Os dias com registro: filtrados só pela Frequência (nem o Período nem o dia entram)
+  // Os dias com registro: filtrados pela Frequência e pelas tags (nem o Período nem o dia entram)
   const dayCounts = countByDay(
     props.executions
       .filter(isCompleted)
       .filter(
         (execution) =>
-          frequency === 'all' || execution.taskFrequencyAtTime === frequency,
+          (frequency === 'all' ||
+            execution.taskFrequencyAtTime === frequency) &&
+          matchesTags(execution, chosenTags, parentOf),
       )
       .map((execution) => localDayKey(execution.completedAt)),
   )
@@ -142,6 +153,14 @@ function HistoricoPage(props: {
     setSearchParams(next, { replace: true })
   }
 
+  // Cada caixinha troca a URL sem entrar no histórico do navegador (o Voltar sai do Histórico)
+  function changeTags(ids: string[]) {
+    const next = new URLSearchParams(searchParams)
+    if (ids.length > 0) next.set('tags', ids.join(','))
+    else next.delete('tags')
+    setSearchParams(next, { replace: true })
+  }
+
   // Só no gesto de quem filtra (nunca ao ler); o dia (?dia=) nunca é gravado
   function changePeriod(value: PeriodFilter) {
     setPeriod(value)
@@ -160,7 +179,12 @@ function HistoricoPage(props: {
     setPeriod('all')
     setFrequency('all')
     writeHistoryFilters({ period: 'all', frequency: 'all' })
-    dropDayParam()
+    if (searchParams.has('dia') || searchParams.has('tags')) {
+      const next = new URLSearchParams(searchParams)
+      next.delete('dia')
+      next.delete('tags')
+      setSearchParams(next, { replace: true })
+    }
     setCleared((n) => n + 1)
   }
 
@@ -187,7 +211,12 @@ function HistoricoPage(props: {
     day: day === null ? null : when,
     period,
     frequency,
+    tags: chosenTags.map((id) => {
+      const tag = byId.get(id)
+      return tag ? tagPath(tag, byId) : id
+    }),
   })
+  const tagFiltering = chosenTags.length > 0
 
   return (
     <div className="flex flex-col gap-6">
@@ -226,9 +255,13 @@ function HistoricoPage(props: {
               activeDay={day}
               todayKey={localDayKey(new Date().toISOString())}
               emptyText={
-                frequency === 'all'
-                  ? 'Nenhum registro ainda.'
-                  : 'Nenhum registro com essa frequência.'
+                tagFiltering
+                  ? frequency === 'all'
+                    ? 'Nenhum registro com essas tags.'
+                    : 'Nenhum registro com esses filtros.'
+                  : frequency === 'all'
+                    ? 'Nenhum registro ainda.'
+                    : 'Nenhum registro com essa frequência.'
               }
               onPick={pickDay}
               onClose={closeCalendar}
@@ -253,16 +286,27 @@ function HistoricoPage(props: {
             </button>
           </div>
         )}
-        <FrequencySelect
-          value={frequency}
-          onChange={changeFrequency}
-          chipMarker
+        <TagFilter
+          tags={props.tags}
+          parentOf={parentOf}
+          chosen={chosenTags}
+          onChange={changeTags}
+          before={
+            <FrequencySelect
+              value={frequency}
+              onChange={changeFrequency}
+              chipMarker
+            />
+          }
         />
       </div>
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-tinta-suave">
           <p>{emptyText}</p>
-          {(day !== null || period !== 'all' || frequency !== 'all') && (
+          {(day !== null ||
+            period !== 'all' ||
+            frequency !== 'all' ||
+            tagFiltering) && (
             <button
               type="button"
               onClick={showAll}
@@ -273,20 +317,30 @@ function HistoricoPage(props: {
           )}
         </div>
       ) : (
-        <ExecutionHistory
-          executions={filtered}
-          timeEntries={props.timeEntries}
-          tags={props.tags}
-          measures={props.measures}
-          selections={props.selections}
-          workoutCatalog={props.workoutCatalog}
-          workPicker={props.workPicker}
-          onEdit={props.onEditExecution}
-          onEditTimeEntry={props.onEditTimeEntry}
-          onSaveTimeEntryNote={props.onSaveTimeEntryNote}
-          onSaveTimeEntrySelections={props.onSaveTimeEntrySelections}
-          onDeleteTimeEntry={props.onDeleteTimeEntry}
-        />
+        <>
+          {/* Só com tags: os dias são os do "Quando", os mesmos dos cabeçalhos da lista */}
+          {tagFiltering && (
+            <p className="-mt-3 font-dados text-meta text-tinta-suave">
+              {recordsAndDays(
+                filtered.map((execution) => execution.completedAt),
+              )}
+            </p>
+          )}
+          <ExecutionHistory
+            executions={filtered}
+            timeEntries={props.timeEntries}
+            tags={props.tags}
+            measures={props.measures}
+            selections={props.selections}
+            workoutCatalog={props.workoutCatalog}
+            workPicker={props.workPicker}
+            onEdit={props.onEditExecution}
+            onEditTimeEntry={props.onEditTimeEntry}
+            onSaveTimeEntryNote={props.onSaveTimeEntryNote}
+            onSaveTimeEntrySelections={props.onSaveTimeEntrySelections}
+            onDeleteTimeEntry={props.onDeleteTimeEntry}
+          />
+        </>
       )}
     </div>
   )

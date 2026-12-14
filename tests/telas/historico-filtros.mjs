@@ -326,6 +326,18 @@ try {
   await pause(200)
   s = await state()
   check('"Ver tudo" com um dia: tira o ?dia= e mostra tudo', s.where === '/historico' && s.pressed.join('|') === 'Tudo' && s.titles.join('|') === expectedTitles('all', 'all').join('|'), `${s.where} ${s.pressed}`)
+  // com tags (filtro de tags): os registros de teste não têm tag, então qualquer tag real esvazia a lista
+  const anyTag = (await (await apiFetch(`${API}/tags`)).json())[0]
+  if (!anyTag) throw new Error('sem tag no banco (o seed tem)')
+  await page.goto(`${APP}/historico?tags=${anyTag.id}`, { waitUntil: 'networkidle0' })
+  await pause(300)
+  s = await state()
+  check('só com tags: lista vazia traz o botão "Ver tudo"', s.empty && (await verTudo()) !== null, `${s.emptyText}`)
+  await page.evaluate(() => [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Ver tudo').click())
+  await pause(200)
+  s = await state()
+  check('"Ver tudo" com tags: tira o ?tags= e mostra tudo', s.where === '/historico' && s.titles.join('|') === expectedTitles('all', 'all').join('|'), s.where)
+  check('as tags não entram na memória do B1 (só Período e Frequência)', JSON.stringify(Object.keys((await storedObj()) ?? {}).sort()) === JSON.stringify(['frequency', 'period']), await stored())
   await setStored(null)
 
   // ---------- 5. mensagem com a lista toda vazia
