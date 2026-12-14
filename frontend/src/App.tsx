@@ -825,7 +825,10 @@ function App(props: { onLogout: () => Promise<void> }) {
             />
           }
         />
-        <Route path="/painel" element={<PainelPage tags={tags} />} />
+        <Route
+          path="/painel"
+          element={<PainelPage tags={tags} selections={selections} />}
+        />
         <Route
           path="/historico"
           element={

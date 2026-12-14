@@ -12,6 +12,7 @@ import FilterChips, { type ChipOption } from '../components/FilterChips'
 import { ChevronDownIcon } from '../components/icons'
 import MeasuresSection from '../components/MeasuresSection'
 import PieChart from '../components/PieChart'
+import SelectionTimeSection from '../components/SelectionTimeSection'
 import TagCompare from '../components/TagCompare'
 import TimeTable, { type Row } from '../components/TimeTable'
 import { formatDuration } from '../dates'
@@ -48,7 +49,7 @@ import {
   textButtonClass,
 } from '../styles'
 import { indexTags } from '../tags'
-import type { Phase, Tag, TimeByContext } from '../types'
+import type { Phase, Selection, Tag, TimeByContext } from '../types'
 import { useFetched } from '../useFetched'
 
 const kindOptions: ChipOption<PeriodKind>[] = [
@@ -83,8 +84,8 @@ type Detail = {
 const NOTHING = { totalSeconds: 0, items: [] }
 
 // Painel: o seletor de período fica no topo, compartilhado; "Tempo" é a
-// primeira seção e "Medidas" a seguinte (o treino entra depois como seção irmã)
-function PainelPage(props: { tags: Tag[] }) {
+// primeira seção, depois "Medidas" e "Seleções" (o treino entra depois como seção irmã)
+function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const today = new Date()
   const period = periodFromParams(searchParams, today)
@@ -482,6 +483,13 @@ function PainelPage(props: { tags: Tag[] }) {
       </section>
 
       <MeasuresSection period={period} zone={zone} />
+
+      <SelectionTimeSection
+        period={period}
+        zone={zone}
+        selections={props.selections}
+        tags={props.tags}
+      />
 
       <TagCompare
         tags={props.tags}

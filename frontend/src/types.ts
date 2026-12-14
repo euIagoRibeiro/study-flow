@@ -284,6 +284,15 @@ export type ExecutionChanges = {
 
 export type LoadStatus = 'loading' | 'error' | 'ready'
 
+// Painel, tempo por seleção contado por sessão: optionId null = "(nenhuma)"; base = escolhido + "(nenhuma)"
+export type SelectionTimeItem = {
+  selectionId: string
+  multiple: boolean
+  baseSeconds: number
+  chosenSeconds: number
+  options: { optionId: string | null; seconds: number }[]
+}
+
 // Painel, medidas por contexto: um item por contexto (raiz) com as suas medidas (as mesmas de MeasureTotal)
 export type MeasuresByContext = {
   items: { tagId: string; measures: MeasureTotal[] }[]

@@ -2,6 +2,7 @@ import type {
   MeasuresByContext,
   MeasureTotal,
   Phase,
+  SelectionTimeItem,
   TimeByContext,
 } from '../types'
 import { request } from './client'
@@ -89,6 +90,15 @@ export function getMeasureTotals(
   fuso: string,
 ): Promise<{ items: MeasureTotal[] }> {
   return request(`/dashboard/medidas?${query(de, ate, fuso)}`)
+}
+
+// Tempo de cada seleção por opção, contado por sessão (a escolha da sessão, senão a do registro)
+export function getTimeBySelection(
+  de: Date,
+  ate: Date,
+  fuso: string,
+): Promise<{ items: SelectionTimeItem[] }> {
+  return request(`/dashboard/tempo-por-selecao?${query(de, ate, fuso)}`)
 }
 
 // As mesmas quantidades, por contexto (raiz do registro), pra linha de cada contexto do Tempo

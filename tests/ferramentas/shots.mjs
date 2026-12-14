@@ -2,7 +2,7 @@
 // Uso: node ferramentas/shots.mjs antes|depois (passo a passo no README)
 // Relógio congelado (out/clock.txt): o cronômetro rodando do seed não muda
 // entre as rodadas. Apagar o clock.txt pra começar uma comparação nova.
-// Com --sem-selecoes, esconde os blocos de seleção e os chips delas: o resto
+// Com --sem-selecoes, esconde os blocos de seleção, os chips delas e a seção Seleções do Painel: o resto
 // tem que dar 0 pixels contra o "antes" (só o campo novo mudou); --sem-obras,
 // o mesmo pra seção Obras; --sem-obra-campo, pros campos Obra e Link e o chip e
 // o link do Histórico
@@ -54,7 +54,7 @@ await page.evaluateOnNewDocument((t) => {
 if (process.argv.includes('--sem-selecoes')) {
   await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
-    style.textContent = '[data-selection-block], [data-selection-chips], [data-session-selections], [data-session-choices], [data-timer-choices] { display: none !important; }'
+    style.textContent = '[data-selection-block], [data-selection-chips], [data-session-selections], [data-session-choices], [data-timer-choices], section[aria-label="Seleções"] { display: none !important; }'
     document.head.append(style)
   }))
 }
