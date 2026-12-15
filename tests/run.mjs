@@ -17,7 +17,7 @@ const groups = {
   banco: ['phase-cases.sql', 'a1-cases.sql', 'm1-cases.sql', 'a3-cases.sql', 'dashboard-cases.sql', 'tags-cases.sql',
     'selecoes-cases.sql', 'obras-cases.sql', 'medidas-cases.sql', 'medidas-contexto-cases.sql', 'notas-cases.sql', 'sessao-selecoes-cases.sql', 'papeis-cases.sql',
     'seed-dashboard.sql', 'seed-selecoes.sql', 'seed-obras.sql'],
-  api: ['p2-test.mjs', 'a1b-test.mjs', 'm2-test.mjs', 'a3b-test.mjs', 'dashboard-test.mjs', 's2a-test.mjs',
+  api: ['p2-test.mjs', 'pool-erro-test.mjs', 'a1b-test.mjs', 'm2-test.mjs', 'a3b-test.mjs', 'dashboard-test.mjs', 's2a-test.mjs',
     's2b-test.mjs', 's2c-test.mjs', 'seed-selecoes.mjs', 'tag-corrida-test.mjs', 'o2a-test.mjs', 'o2b-test.mjs',
     'obra-corrida-test.mjs', 'o2c-test.mjs', 'fk-catalogo-test.mjs', 'seed-obras.mjs', 'tempo-test.mjs', 'host-test.mjs',
     'estimativa-segundos-test.mjs', 'auth-test.mjs', 'rotas-fechadas-test.mjs',
