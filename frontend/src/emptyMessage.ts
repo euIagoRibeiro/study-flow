@@ -1,6 +1,6 @@
 // A mensagem da lista vazia do Histórico: diz quais filtros estão ativos. Sem imports: a bateria de unidade
 // importa o arquivo direto. `day` é o dia já em texto minúsculo ("hoje", "ontem", "sex, 20 nov"); o dia substitui o Período.
-// `tags` são os caminhos das tags escolhidas, já em texto ("Idiomas › Inglês").
+// `tags` são os caminhos das tags escolhidas, já em texto ("Idiomas › Inglês"); `works`, os títulos das obras escolhidas.
 type Period = 'all' | 'today' | '7d' | 'month' | 'year'
 type Frequency = 'all' | 'none' | 'daily' | 'weekly' | 'monthly'
 
@@ -23,6 +23,7 @@ export function emptyHistoryMessage(filters: {
   period: Period
   frequency: Frequency
   tags?: string[]
+  works?: string[]
 }): string {
   const when =
     filters.day !== null
@@ -41,9 +42,20 @@ export function emptyHistoryMessage(filters: {
       : tags.length <= 2
         ? `de ${tags.join(' ou ')}`
         : `das ${tags.length} tags escolhidas`
+  // Obras: "da obra X" sozinhas; "com a obra X" depois das tags (as duas valem juntas)
+  const works = filters.works ?? []
+  const withTags = tags.length > 0
+  const whose =
+    works.length === 0
+      ? null
+      : works.length === 1
+        ? `${withTags ? 'com a' : 'da'} obra ${works[0]}`
+        : works.length === 2
+          ? `${withTags ? 'com as' : 'das'} obras ${works.join(' ou ')}`
+          : `${withTags ? 'com as' : 'das'} ${works.length} obras escolhidas`
   // Nada filtrado (nenhum registro no app): a frase de sempre
-  if (which === null && when === null && how === null) {
+  if (which === null && whose === null && when === null && how === null) {
     return 'Nenhuma execução encontrada com esses filtros.'
   }
-  return `Nenhum registro ${[which, when, how].filter((part) => part !== null).join(' ')}.`
+  return `Nenhum registro ${[which, whose, when, how].filter((part) => part !== null).join(' ')}.`
 }

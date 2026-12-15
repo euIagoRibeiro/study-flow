@@ -143,6 +143,30 @@ export const workOptionLabel = (work: Work) =>
     ? work.title
     : `${work.title} (${statusLabel[work.status].toLowerCase()})`
 
+// O rótulo de uma obra no filtro do Histórico, em partes: o título, o status (fora de "em andamento", como no
+// campo Obra do Registrar) e, se o título se repete em outro tipo, o caminho do tipo
+export function workFilterParts(
+  work: Work,
+  repeated: Set<string>,
+  tags: Tag[],
+): { title: string; status: string | null; type: string | null } {
+  const byId = indexTags(tags)
+  const tag = byId.get(work.defaultTagId)
+  return {
+    title: work.title,
+    status:
+      work.status === 'em_andamento'
+        ? null
+        : `(${statusLabel[work.status].toLowerCase()})`,
+    type:
+      repeated.has(work.id) && tag
+        ? tagLineage(tag, byId)
+            .map((t) => t.name)
+            .join(' › ')
+        : null,
+  }
+}
+
 // A medida do registro sai do caminho (regra do servidor); a obra soma só a
 // dela. `measure` é a do campo do formulário. Obra sem medida: nada a dizer
 export function workMeasureNote(

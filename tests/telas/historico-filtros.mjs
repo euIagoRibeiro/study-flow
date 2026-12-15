@@ -337,7 +337,18 @@ try {
   await pause(200)
   s = await state()
   check('"Ver tudo" com tags: tira o ?tags= e mostra tudo', s.where === '/historico' && s.titles.join('|') === expectedTitles('all', 'all').join('|'), s.where)
-  check('as tags não entram na memória do B1 (só Período e Frequência)', JSON.stringify(Object.keys((await storedObj()) ?? {}).sort()) === JSON.stringify(['frequency', 'period']), await stored())
+  // com obras: os registros de teste não têm obra, então qualquer obra real esvazia a lista
+  const anyWork = (await (await apiFetch(`${API}/works`)).json())[0]
+  if (!anyWork) throw new Error('sem obra no banco (o seed tem)')
+  await page.goto(`${APP}/historico?obras=${anyWork.id}`, { waitUntil: 'networkidle0' })
+  await pause(300)
+  s = await state()
+  check('só com obras: lista vazia traz o botão "Ver tudo"', s.empty && (await verTudo()) !== null, `${s.emptyText}`)
+  await page.evaluate(() => [...document.querySelectorAll('main button')].find((x) => x.textContent.trim() === 'Ver tudo').click())
+  await pause(200)
+  s = await state()
+  check('"Ver tudo" com obras: tira o ?obras= e mostra tudo', s.where === '/historico' && s.titles.join('|') === expectedTitles('all', 'all').join('|'), s.where)
+  check('tags e obras não entram na memória do B1 (só Período e Frequência)', JSON.stringify(Object.keys((await storedObj()) ?? {}).sort()) === JSON.stringify(['frequency', 'period']), await stored())
   await setStored(null)
 
   // ---------- 5. mensagem com a lista toda vazia

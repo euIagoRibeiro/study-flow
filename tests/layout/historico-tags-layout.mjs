@@ -1,8 +1,9 @@
 // Layout do filtro de tags do Histórico em 7 larguras (320 a 1280), claro e escuro, janela real (barra de rolagem clássica).
 // Respostas INJETADAS de GET /executions, /time-entries e /tags (nada é gravado). Estados: fechado, aberto (contexto aberto, com
 // filha incluída, arquivada e "· 1 escolhida"), uma tag, várias, nome longo e lista vazia. Confere:
-//  - posição: abaixo de 640 o gatilho fica numa linha própria, logo abaixo da Frequência; de 640 em diante, na mesma linha; a faixa
-//    de filtros tem a MESMA altura fechada, com uma, com várias e com o nome longo (o chip trunca, não quebra);
+//  - posição: o gatilho fica numa linha abaixo da Frequência; de 640 em diante, lado a lado com o de Obras, cada um com no máximo
+//    metade da linha; a faixa de filtros tem a MESMA altura fechada, com uma, com várias, com o nome longo e com a Frequência
+//    marcada ("Sem frequência") junto de um nome de 30 letras (o chip corta, não quebra);
 //  - alvos: gatilho e seletor de Frequência com ≥ 44 px cada, medidos por elementFromPoint, sem um invadir o outro; linhas do painel
 //    ≥ 44 px; ▸ com 44 × 44; "Pronto" ≥ 44;
 //  - nada passa da coluna nem da tela (página sem rolagem lateral), nome longo quebra no painel e trunca no gatilho;
@@ -65,6 +66,8 @@ const STATES = {
   uma: { query: `?tags=${T.E}` },
   varias: { query: `?tags=${T.E},${T.M}` },
   longo: { query: `?tags=${T.LS}` },
+  // A Frequência marcada com o chip mais largo e um nome de 30 letras (o caso que quebrava a linha a partir de 640)
+  freqLongo: { query: `?tags=${T.L}`, frequency: 'none' },
   vazia: { query: `?tags=${T.W}` },
 }
 
@@ -111,15 +114,20 @@ const measure = (page) => page.evaluate(`(() => {
   const lineEl = [...document.querySelectorAll('main p')].find((p) => /^\\d+ registros? em \\d+ dias?$/.test(p.textContent.trim()))
   const firstCard = document.querySelector('main article')
   const label = trigger.querySelector('span')
+  const block = trigger.closest('[data-tag-filter]')
+  const works = document.querySelector('button[aria-label^="Obras:"]')
+  const wr = works ? works.getBoundingClientRect() : null
+  const row = block.parentElement.getBoundingClientRect()
   return {
     found: true,
     stripH: strip.getBoundingClientRect().height,
     tagsBelowFreq: tr.top >= sr.bottom - 0.5,
-    sameLine: Math.abs((tr.top + tr.bottom) / 2 - (sr.top + sr.bottom) / 2) < 1,
+    besideWorks: !!wr && Math.abs((tr.top + tr.bottom) / 2 - (wr.top + wr.bottom) / 2) < 1 && tr.right <= wr.left,
+    half: block.getBoundingClientRect().width <= (row.width - 24) / 2 + 0.5,
+    blockW: block.getBoundingClientRect().width, rowW: row.width,
     trigger: { ...tt, w: tr.width, height: tr.height, right: tr.right, columnRight: column.right },
     select: st,
     overlap: tt.top !== null && st.top !== null && !(tt.top > st.bottom || st.top > tt.bottom),
-    apart: tr.left >= sr.right,
     overflowX: document.documentElement.scrollWidth - vw,
     filled,
     fillVsPage: filled ? contrast(solid(cs.backgroundColor), backdrop(trigger.parentElement)) : null,
@@ -211,6 +219,10 @@ try {
     await page.setViewport({ width, height: 1100 })
     await page.goto(`${APP}/historico${state.query}`, { waitUntil: 'networkidle0' })
     await page.waitForSelector('button[aria-label^="Tags:"]')
+    if (state.frequency) {
+      await page.select('select[aria-label="Frequência"]', state.frequency)
+      await page.waitForFunction(() => document.querySelector('select[aria-label="Frequência"]').parentElement.className.includes('bg-tinta'))
+    }
     if (state.panel) {
       await page.evaluate(() => document.querySelector('button[aria-label^="Tags:"]').click())
       await page.waitForSelector('fieldset[id]')
@@ -232,14 +244,16 @@ try {
         check(m.found, `${t}: gatilho ou seletor de Frequência não encontrado`)
         if (!m.found) continue
         strips[name] = m.stripH
-        if (width < 640) check(m.tagsBelowFreq, `${t}: abaixo de 640 o gatilho devia ficar numa linha própria, abaixo da Frequência`)
-        else check(m.sameLine, `${t}: de 640 em diante o gatilho devia ficar na linha da Frequência`)
+        check(m.tagsBelowFreq, `${t}: o gatilho devia ficar numa linha abaixo da Frequência`)
+        if (width >= 640) {
+          check(m.besideWorks, `${t}: de 640 em diante o gatilho devia ficar ao lado do de Obras, antes dele`)
+          check(m.half, `${t}: de 640 em diante o bloco de Tags passa da metade da linha (${m.blockW} de ${m.rowW})`)
+        }
         check(m.trigger.h >= 44, `${t}: alvo do gatilho com ${m.trigger.h} px de altura (esperado ≥ 44)`)
         check(m.trigger.w >= 44 - 0.5, `${t}: gatilho com ${m.trigger.w} px de largura (esperado ≥ 44)`)
         check(m.select.h >= 44, `${t}: alvo do seletor de Frequência com ${m.select.h} px (esperado ≥ 44; o gatilho não pode roubar)`)
-        // Empilhados (< 640): as faixas verticais dos dois alvos não se cruzam; lado a lado: o gatilho começa depois da Frequência
-        if (width < 640) check(!m.overlap, `${t}: os alvos do gatilho e da Frequência se sobrepõem (${JSON.stringify([m.trigger.top, m.trigger.bottom, m.select.top, m.select.bottom])})`)
-        else check(m.apart, `${t}: o gatilho encosta ou entra na Frequência`)
+        // A Frequência fica numa linha acima: as faixas verticais dos dois alvos não se cruzam
+        check(!m.overlap, `${t}: os alvos do gatilho e da Frequência se sobrepõem (${JSON.stringify([m.trigger.top, m.trigger.bottom, m.select.top, m.select.bottom])})`)
         check(m.trigger.right <= m.trigger.columnRight + 0.5, `${t}: o gatilho passa da coluna (${m.trigger.right} > ${m.trigger.columnRight})`)
         check(m.overflowX <= 0, `${t}: rolagem lateral de ${m.overflowX} px`)
         if (name === 'fechado') check(!m.filled, `${t}: o gatilho tem fundo sem tag escolhida`)
@@ -248,8 +262,8 @@ try {
           check(m.fillVsPage >= 3, `${t}: fundo do chip contra a página ${m.fillVsPage?.toFixed(2)} (esperado ≥ 3)`)
           check(m.textVsFill >= 4.5, `${t}: texto do chip ${m.textVsFill?.toFixed(2)} (esperado ≥ 4,5)`)
         }
-        if (name === 'longo') check(m.trigger.height <= 36.5 && (width > 320 || m.truncated), `${t}: o nome longo devia ficar numa linha só no chip (altura ${m.trigger.height}), cortado em 320 (${m.truncated})`)
-        if (name === 'uma' || name === 'varias' || name === 'longo') {
+        if (name === 'longo' || name === 'freqLongo') check(m.trigger.height <= 36.5 && (width > 320 || m.truncated), `${t}: o nome longo devia ficar numa linha só no chip (altura ${m.trigger.height}), cortado em 320 (${m.truncated})`)
+        if (name === 'uma' || name === 'varias' || name === 'longo' || name === 'freqLongo') {
           check(!!m.line, `${t}: a linha "N registros em N dias" não apareceu`)
           if (m.line) {
             check(m.line.below && m.line.aboveCard, `${t}: a linha devia ficar abaixo da faixa e acima do 1º cartão`)
@@ -280,8 +294,8 @@ try {
           await page.evaluate(() => document.activeElement?.blur())
         }
       }
-      const closed = ['fechado', 'uma', 'varias', 'longo'].map((n) => strips[n])
-      check(closed.every((h) => h !== undefined && Math.abs(h - closed[0]) < 0.6), `${scheme} ${width}: a faixa de filtros muda de altura entre fechado, uma, várias e nome longo (${closed.join(', ')})`)
+      const closed = ['fechado', 'uma', 'varias', 'longo', 'freqLongo'].map((n) => strips[n])
+      check(closed.every((h) => h !== undefined && Math.abs(h - closed[0]) < 0.6), `${scheme} ${width}: a faixa de filtros muda de altura entre fechado, uma, várias, nome longo e Frequência marcada com nome longo (${closed.join(', ')})`)
     }
 
     // ---------- folha: 320, 360 e 1280 × os 6 estados (da faixa até 220 px abaixo dela, ou até o fim do painel)

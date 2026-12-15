@@ -10,8 +10,23 @@ import FrequencySelect, {
   type FrequencyFilter,
 } from '../components/FrequencySelect'
 import { readHistoryFilters, writeHistoryFilters } from '../historyFilters'
-import { matchesTags, readTagParam, recordsAndDays } from '../historyTags'
+import {
+  matchesTags,
+  readTagParam,
+  recordsAndDays,
+  tagTriggerText,
+} from '../historyTags'
+import {
+  matchesWorks,
+  readWorkParam,
+  repeatedTitleIds,
+  workTriggerText,
+} from '../historyWorks'
+import { FilterPanel, FilterTrigger } from '../components/FilterMenu'
 import TagFilter from '../components/TagFilter'
+import WorkFilter from '../components/WorkFilter'
+import { useFilterMenu } from '../useFilterMenu'
+import { workFilterParts } from '../works'
 import { indexTags, tagPath } from '../tags'
 import {
   formatDayLabel,
@@ -103,6 +118,58 @@ function HistoricoPage(props: {
   const parentOf = new Map(props.tags.map((t) => [t.id, t.parentId]))
   const chosenTags = readTagParam(searchParams.get('tags'), parentOf)
 
+  // ?obras=id1,id2: qualquer uma (a obra não tem hierarquia); id que não existe é ignorado
+  const works = props.workPicker.works
+  const chosenWorks = readWorkParam(
+    searchParams.get('obras'),
+    new Set(works.map((w) => w.id)),
+  )
+  const repeated = repeatedTitleIds(works)
+  // O nome de uma obra escolhida: o título e, se ele se repete em outro tipo, o caminho do tipo
+  const workName = (id: string) => {
+    const work = works.find((w) => w.id === id)
+    if (!work) return id
+    const parts = workFilterParts(work, repeated, props.tags)
+    return parts.type ? `${parts.title} · ${parts.type}` : parts.title
+  }
+
+  // Os filtros de escolha (hoje Tags e Obras; seleção e medida entram aqui depois): o parâmetro da URL,
+  // as escolhidas e se o registro passa. Entre eles vale E; dentro de cada um, qualquer escolhida
+  const choiceFilters = [
+    {
+      param: 'tags',
+      chosen: chosenTags,
+      matches: (execution: CompletedExecution) =>
+        matchesTags(execution, chosenTags, parentOf),
+    },
+    {
+      param: 'obras',
+      chosen: chosenWorks,
+      matches: (execution: CompletedExecution) =>
+        matchesWorks(execution, chosenWorks),
+    },
+  ]
+  const passesChoices = (execution: CompletedExecution) =>
+    choiceFilters.every((filter) => filter.matches(execution))
+  const choosing = choiceFilters.some((filter) => filter.chosen.length > 0)
+
+  // Um painel de cada vez: abrir um fecha o outro
+  const {
+    open: tagsOpen,
+    setOpen: setTagsOpen,
+    close: closeTags,
+    trigger: tagsTrigger,
+    panelId: tagsPanelId,
+  } = useFilterMenu()
+  const {
+    open: worksOpen,
+    setOpen: setWorksOpen,
+    close: closeWorks,
+    trigger: worksTrigger,
+    panelId: worksPanelId,
+  } = useFilterMenu()
+  const [expandedTags, setExpandedTags] = useState<string[]>([])
+
   // O dia substitui o Período (o estado dele fica guardado); a Frequência continua valendo
   const filtered = props.executions.filter(isCompleted).filter(
     (execution) =>
@@ -112,10 +179,10 @@ function HistoricoPage(props: {
       // Filtra pelo snapshot (taskFrequencyAtTime), nunca pela frequência
       // atual da tarefa — mesmo princípio do resto do app
       (frequency === 'all' || execution.taskFrequencyAtTime === frequency) &&
-      matchesTags(execution, chosenTags, parentOf),
+      passesChoices(execution),
   )
 
-  // Os dias com registro: filtrados pela Frequência e pelas tags (nem o Período nem o dia entram)
+  // Os dias com registro: filtrados pela Frequência e pelos filtros de escolha (nem o Período nem o dia entram)
   const dayCounts = countByDay(
     props.executions
       .filter(isCompleted)
@@ -123,7 +190,7 @@ function HistoricoPage(props: {
         (execution) =>
           (frequency === 'all' ||
             execution.taskFrequencyAtTime === frequency) &&
-          matchesTags(execution, chosenTags, parentOf),
+          passesChoices(execution),
       )
       .map((execution) => localDayKey(execution.completedAt)),
   )
@@ -154,10 +221,10 @@ function HistoricoPage(props: {
   }
 
   // Cada caixinha troca a URL sem entrar no histórico do navegador (o Voltar sai do Histórico)
-  function changeTags(ids: string[]) {
+  function changeChoice(param: string, ids: string[]) {
     const next = new URLSearchParams(searchParams)
-    if (ids.length > 0) next.set('tags', ids.join(','))
-    else next.delete('tags')
+    if (ids.length > 0) next.set(param, ids.join(','))
+    else next.delete(param)
     setSearchParams(next, { replace: true })
   }
 
@@ -179,10 +246,10 @@ function HistoricoPage(props: {
     setPeriod('all')
     setFrequency('all')
     writeHistoryFilters({ period: 'all', frequency: 'all' })
-    if (searchParams.has('dia') || searchParams.has('tags')) {
+    const params = ['dia', ...choiceFilters.map((filter) => filter.param)]
+    if (params.some((param) => searchParams.has(param))) {
       const next = new URLSearchParams(searchParams)
-      next.delete('dia')
-      next.delete('tags')
+      for (const param of params) next.delete(param)
       setSearchParams(next, { replace: true })
     }
     setCleared((n) => n + 1)
@@ -215,8 +282,24 @@ function HistoricoPage(props: {
       const tag = byId.get(id)
       return tag ? tagPath(tag, byId) : id
     }),
+    works: chosenWorks.map(workName),
   })
-  const tagFiltering = chosenTags.length > 0
+  // O calendário sem nenhum dia: diz o filtro que esvaziou (ou "esses filtros", se mais de um)
+  const activeKinds = [
+    frequency !== 'all',
+    chosenTags.length > 0,
+    chosenWorks.length > 0,
+  ].filter(Boolean).length
+  const calendarEmpty =
+    activeKinds === 0
+      ? 'Nenhum registro ainda.'
+      : activeKinds > 1
+        ? 'Nenhum registro com esses filtros.'
+        : frequency !== 'all'
+          ? 'Nenhum registro com essa frequência.'
+          : chosenTags.length > 0
+            ? 'Nenhum registro com essas tags.'
+            : 'Nenhum registro com essas obras.'
 
   return (
     <div className="flex flex-col gap-6">
@@ -254,15 +337,7 @@ function HistoricoPage(props: {
               dayCounts={dayCounts}
               activeDay={day}
               todayKey={localDayKey(new Date().toISOString())}
-              emptyText={
-                tagFiltering
-                  ? frequency === 'all'
-                    ? 'Nenhum registro com essas tags.'
-                    : 'Nenhum registro com esses filtros.'
-                  : frequency === 'all'
-                    ? 'Nenhum registro ainda.'
-                    : 'Nenhum registro com essa frequência.'
-              }
+              emptyText={calendarEmpty}
               onPick={pickDay}
               onClose={closeCalendar}
             />
@@ -286,19 +361,112 @@ function HistoricoPage(props: {
             </button>
           </div>
         )}
-        <TagFilter
-          tags={props.tags}
-          parentOf={parentOf}
-          chosen={chosenTags}
-          onChange={changeTags}
-          before={
-            <FrequencySelect
-              value={frequency}
-              onChange={changeFrequency}
-              chipMarker
-            />
-          }
+        <FrequencySelect
+          value={frequency}
+          onChange={changeFrequency}
+          chipMarker
         />
+        {/* Abaixo de sm, uma linha para cada, com vão de 8 px (os alvos de 44 px não se cruzam); a partir de sm, lado a lado, cada um com no máximo metade */}
+        {(props.tags.length > 0 || works.length > 0) && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-x-6">
+            {props.tags.length > 0 && (
+              <FilterTrigger
+                kind="tag"
+                label="Tags"
+                visible={tagTriggerText(
+                  chosenTags.map((id) => byId.get(id)?.name ?? id),
+                )}
+                accessible={
+                  chosenTags.length > 0
+                    ? chosenTags
+                        .map((id) => {
+                          const tag = byId.get(id)
+                          return tag ? tagPath(tag, byId) : id
+                        })
+                        .join(', ')
+                    : 'Todas'
+                }
+                active={chosenTags.length > 0}
+                open={tagsOpen}
+                panelId={tagsPanelId}
+                ref={tagsTrigger}
+                onToggle={() => {
+                  if (tagsOpen) closeTags()
+                  else {
+                    setWorksOpen(false)
+                    setTagsOpen(true)
+                  }
+                }}
+              />
+            )}
+            {works.length > 0 && (
+              <FilterTrigger
+                kind="work"
+                label="Obras"
+                visible={workTriggerText(
+                  chosenWorks.map(
+                    (id) => works.find((w) => w.id === id)?.title ?? id,
+                  ),
+                )}
+                accessible={
+                  chosenWorks.length > 0
+                    ? chosenWorks.map(workName).join(', ')
+                    : 'Todas'
+                }
+                active={chosenWorks.length > 0}
+                open={worksOpen}
+                panelId={worksPanelId}
+                ref={worksTrigger}
+                onToggle={() => {
+                  if (worksOpen) closeWorks()
+                  else {
+                    setTagsOpen(false)
+                    setWorksOpen(true)
+                  }
+                }}
+              />
+            )}
+          </div>
+        )}
+        {tagsOpen && (
+          <FilterPanel
+            id={tagsPanelId}
+            legend="Tags"
+            hint="Cada tag inclui as subtags. Aparece o que estiver em qualquer uma."
+            clearLabel="Limpar tags"
+            showClear={chosenTags.length > 0}
+            onClear={() => changeChoice('tags', [])}
+            onClose={closeTags}
+          >
+            <TagFilter
+              tags={props.tags}
+              parentOf={parentOf}
+              chosen={chosenTags}
+              onChange={(ids) => changeChoice('tags', ids)}
+              expanded={expandedTags}
+              onExpandedChange={setExpandedTags}
+            />
+          </FilterPanel>
+        )}
+        {worksOpen && (
+          <FilterPanel
+            id={worksPanelId}
+            legend="Obras"
+            hint="Aparece o que estiver em qualquer uma."
+            clearLabel="Limpar obras"
+            showClear={chosenWorks.length > 0}
+            onClear={() => changeChoice('obras', [])}
+            onClose={closeWorks}
+          >
+            <WorkFilter
+              works={works}
+              tags={props.tags}
+              repeated={repeated}
+              chosen={chosenWorks}
+              onChange={(ids) => changeChoice('obras', ids)}
+            />
+          </FilterPanel>
+        )}
       </div>
       {filtered.length === 0 ? (
         <div className="flex flex-col items-center gap-3 py-8 text-center text-sm text-tinta-suave">
@@ -306,7 +474,7 @@ function HistoricoPage(props: {
           {(day !== null ||
             period !== 'all' ||
             frequency !== 'all' ||
-            tagFiltering) && (
+            choosing) && (
             <button
               type="button"
               onClick={showAll}
@@ -318,8 +486,8 @@ function HistoricoPage(props: {
         </div>
       ) : (
         <>
-          {/* Só com tags: os dias são os do "Quando", os mesmos dos cabeçalhos da lista */}
-          {tagFiltering && (
+          {/* Só com tags ou obras: os dias são os do "Quando", os mesmos dos cabeçalhos da lista */}
+          {choosing && (
             <p className="-mt-3 font-dados text-meta text-tinta-suave">
               {recordsAndDays(
                 filtered.map((execution) => execution.completedAt),

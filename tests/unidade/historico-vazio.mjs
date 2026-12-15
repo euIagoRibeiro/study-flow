@@ -38,6 +38,16 @@ same('três tags com ?dia=', t(['A', 'B', 'C'], 'sex, 20 nov', 'all', 'all'), 'N
 same('só tags, sem Período nem Frequência', t(['Música'], null, 'all', 'all'), 'Nenhum registro de Música.')
 same('lista de tags vazia = sem tags', t([], null, 'all', 'all'), 'Nenhuma execução encontrada com esses filtros.')
 
+// Com obras (títulos já em texto): "da obra X" sozinhas; "com a obra X" depois das tags
+const o = (works, tags, day, period, frequency) => emptyHistoryMessage({ day, period, frequency, tags, works })
+same('uma obra', o(['Berserk'], [], null, 'all', 'all'), 'Nenhum registro da obra Berserk.')
+same('duas obras, Hoje', o(['Berserk', 'Dune'], [], null, 'today', 'all'), 'Nenhum registro das obras Berserk ou Dune hoje.')
+same('três obras', o(['A', 'B', 'C'], [], null, 'all', 'all'), 'Nenhum registro das 3 obras escolhidas.')
+same('tag e uma obra, Este mês', o(['Berserk'], ['Idiomas › Inglês'], null, 'month', 'all'), 'Nenhum registro de Idiomas › Inglês com a obra Berserk neste mês.')
+same('tag e duas obras, com Frequência', o(['Berserk', 'Dune'], ['Idiomas'], null, 'all', 'daily'), 'Nenhum registro de Idiomas com as obras Berserk ou Dune com frequência diária.')
+same('tag e três obras com ?dia=', o(['A', 'B', 'C'], ['Música'], 'sex, 20 nov', 'all', 'all'), 'Nenhum registro de Música com as 3 obras escolhidas em sex, 20 nov.')
+same('lista de obras vazia = sem obras', o([], [], null, 'all', 'all'), 'Nenhuma execução encontrada com esses filtros.')
+
 // As 25 combinações, pela regra de gramática (Período + Frequência), uma a uma
 const periods = [['all', null], ['today', 'hoje'], ['7d', 'nos últimos 7 dias'], ['month', 'neste mês'], ['year', 'neste ano']]
 const frequencies = [['all', null], ['none', 'sem frequência'], ['daily', 'com frequência diária'], ['weekly', 'com frequência semanal'], ['monthly', 'com frequência mensal']]
