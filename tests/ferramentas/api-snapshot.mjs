@@ -6,7 +6,7 @@
 // --ignorar: campos novos que a mudança acrescentou de propósito (ex.:
 // --ignorar=tracksWorkout,workout na A3b). "rota:campo" ignora só naquela rota
 // (ex.: --ignorar=time-entries:selections, sem tocar no selections de executions).
-// --painel: as 7 rotas do Painel, comparadas byte a byte (ver painelSnapshot, no fim).
+// --painel: as 8 rotas do Painel, comparadas byte a byte (ver painelSnapshot, no fim).
 // Rodar o "depois" LOGO depois da
 // mudança: bateria que restaura dado pelo fluxo real devolve id novo
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
@@ -72,7 +72,7 @@ if (label === 'antes') {
   process.exitCode = failed ? 1 : 0
 }
 
-// --painel: as 7 rotas do Painel com períodos já passados (o "até" nunca passa da meia-noite de hoje, então a
+// --painel: as 8 rotas do Painel com períodos já passados (o "até" nunca passa da meia-noite de hoje, então a
 // sessão rodando conta até ele, igual nas duas fotos) e o TEXTO da resposta comparado byte a byte, sem ordenar
 // nem ignorar campo. O "depois" refaz os MESMOS pedidos gravados no "antes" (o dia pode ter virado entre os dois).
 // Pedidos recusados (400/404) entram: a mensagem também é contrato. Cada rota precisa ter ao menos uma resposta
@@ -102,7 +102,7 @@ async function painelSnapshot(label) {
     if (cond) ok++
     console.log(`${cond ? 'OK    ' : 'FALHOU'} ${text}`)
   }
-  check(routes.length === 7, `as 7 rotas do Painel foram pedidas (${routes.join(', ')})`)
+  check(routes.length === 8, `as 8 rotas do Painel foram pedidas (${routes.join(', ')})`)
   const wrong = shots.filter((s) => s.status !== s.expect)
   check(wrong.length === 0, `todo pedido com o status esperado (${shots.length} pedidos)${wrong.length ? `: ${wrong.slice(0, 3).map((s) => `${s.status} ${s.path}`).join(' | ')}` : ''}`)
   for (const route of routes) {
@@ -157,6 +157,8 @@ async function painelRequests() {
     if (nested.length) list.push(ok(`/dashboard/tempo-por-tags?${q(de, ate, { tags: nested.join(',') })}`))
     list.push(ok(`/dashboard/medidas?${q(de, ate)}`))
     list.push(ok(`/dashboard/medidas-por-contexto?${q(de, ate)}`))
+    list.push(ok(`/dashboard/tempo-por-selecao?${q(de, ate)}`))
+    for (const root of roots) list.push(ok(`/dashboard/tempo-por-selecao?${q(de, ate, { tag: root.id })}`))
   }
   const [de, ate] = periods[1]
   const level2 = tags.find((t) => t.level === 2)
@@ -176,5 +178,7 @@ async function painelRequests() {
   refused(`/dashboard/tempo-por-tags?${q(de, ate, { tags: NOWHERE })}`, 404)
   refused(`/dashboard/tempo-por-tags?${q(de, ate, { tags: '' })}`)
   refused(`/dashboard/medidas?${new URLSearchParams({ de, ate })}`)
+  refused(`/dashboard/tempo-por-selecao?${q(de, ate, { tag: 'abc' })}`)
+  refused(`/dashboard/tempo-por-selecao?${q(de, ate, { tag: NOWHERE })}`, 404)
   return list
 }

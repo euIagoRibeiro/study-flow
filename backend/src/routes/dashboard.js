@@ -305,6 +305,55 @@ dashboardRouter.get('/tempo-por-tags', async (req, res) => {
   res.json(result.rows[0])
 })
 
+// Dias por tag: em quantos dias locais (no fuso pedido) cada tag teve tempo, o primeiro e o último no período e o
+// tempo total. A sessão se divide entre os dias que cruza, como nas barras por dia (a das 23h às 01h conta nos dois);
+// duração zero não conta. A pai inclui as filhas pela regra do tempo-por-tags (a raiz do registro; níveis 2 e 3 pelo
+// caminho, a tag, o pai e o avô): cada (tag, sessão) e cada (tag, dia) UMA vez. Toda tag com ao menos um dia, de
+// qualquer nível; arquivada também (é histórico). Ordem: dias, tempo, nome
+export const DAYS_BY_TAG = `WITH ${RECORTE},
+  sob AS (
+    SELECT e.root_tag_id AS tag, r.sessao, r.ini, r.fim
+    FROM recorte r JOIN task_executions e ON e.id = r.execucao
+    WHERE e.root_tag_id IS NOT NULL
+    UNION
+    SELECT x.tag, r.sessao, r.ini, r.fim
+    FROM recorte r
+    JOIN task_execution_tags et ON et.task_execution_id = r.execucao
+    JOIN tags t ON t.id = et.tag_id
+    LEFT JOIN tags p ON p.id = t.parent_id
+    CROSS JOIN LATERAL (VALUES (t.id), (t.parent_id), (p.parent_id)) AS x(tag)
+    WHERE x.tag IS NOT NULL
+  ),
+  dias AS (
+    SELECT DISTINCT s.tag, d::date AS dia
+    FROM sob s
+    CROSS JOIN LATERAL generate_series(
+      date_trunc('day', s.ini AT TIME ZONE $3::text),
+      date_trunc('day', (s.fim - interval '1 microsecond') AT TIME ZONE $3::text),
+      interval '1 day') d
+    WHERE s.fim > s.ini
+  ),
+  tempo AS (
+    SELECT tag, ${seconds('sum(fim - ini)')} AS seconds FROM sob WHERE fim > ini GROUP BY tag
+  )
+  SELECT d.tag AS "tagId", count(*)::int AS days,
+         to_char(min(d.dia), 'YYYY-MM-DD') AS "firstDay",
+         to_char(max(d.dia), 'YYYY-MM-DD') AS "lastDay",
+         t.seconds
+  FROM dias d JOIN tempo t ON t.tag = d.tag JOIN tags g ON g.id = d.tag
+  GROUP BY d.tag, t.seconds, g.name
+  ORDER BY days DESC, t.seconds DESC, lower(g.name), d.tag`
+
+export async function tagDays(db, de, ate, fuso) {
+  return (await db.query(DAYS_BY_TAG, [de, ate, fuso])).rows
+}
+
+dashboardRouter.get('/dias-por-tag', async (req, res) => {
+  const period = await readPeriod(req, res)
+  if (!period) return
+  res.json({ items: await tagDays(pool, period.de, period.ate, period.fuso) })
+})
+
 // Por seleção, contado POR SESSÃO (tempo dedicado). O valor de cada sessão é por seleção: a escolha
 // própria dela, se tem uma pra seleção; senão a do registro. A estimada nunca tem própria (banco), então
 // herda; a rodando entra com as dela, até o "até". Arquivadas contam (é histórico).

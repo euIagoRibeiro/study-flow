@@ -14,7 +14,11 @@ seed que ela mexe voltam ao que eram). Nada aqui faz reseed sozinho.
    pelo proxy do site (`http://127.0.0.1:5173/api`, o mesmo endereço que a
    página chama), então precisam dos dois. O Vite escuta só em `127.0.0.1`
    (`vite.config.ts`), como o backend: com "localhost" o nome cairia primeiro
-   no IPv6.
+   no IPv6. Depois de checkout, merge ou commit que regrave o `vite.config.ts`,
+   confira (`netstat -ano | findstr :5173`) se ele continua em `127.0.0.1` e, se
+   não, reinicie o Vite. Observado em 2026-12-15: o Vite reiniciou sozinho logo
+   depois do commit que trouxe o `host` e voltou ao `[::1]` (hipótese: releu a
+   configuração no meio da regravação). O `run.mjs` para na pré-condição.
 4. **Seed aplicado hoje.** O seed ancora "hoje" no dia em que roda: de um dia
    pro outro, os registros "de hoje" viram "ontem" e baterias falham sem bug.
    Refazer (na raiz; só mexe nos ids `5eed…`, nunca nos seus dados):
