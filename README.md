@@ -121,7 +121,7 @@ dá erro de "already exists".
 ```bash
 cd backend
 npm install
-npm run dev   # http://localhost:3333
+npm run dev   # http://127.0.0.1:3333
 ```
 
 ### 4. Frontend
@@ -131,7 +131,7 @@ Em outro terminal:
 ```bash
 cd frontend
 npm install
-npm run dev   # http://localhost:5173
+npm run dev   # http://127.0.0.1:5173 (localhost:5173 também abre)
 ```
 
 ### Outros comandos

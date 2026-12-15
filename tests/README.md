@@ -11,8 +11,10 @@ seed que ela mexe voltam ao que eram). Nada aqui faz reseed sozinho.
 2. Postgres no Docker de pé (`docker compose up -d`, na raiz).
 3. Backend (`cd backend && npm run dev`, porta 3333) e frontend
    (`cd frontend && npm run dev`, porta 5173). As baterias falam com a API
-   pelo proxy do site (`http://localhost:5173/api`, o mesmo endereço que a
-   página chama), então precisam dos dois.
+   pelo proxy do site (`http://127.0.0.1:5173/api`, o mesmo endereço que a
+   página chama), então precisam dos dois. O Vite escuta só em `127.0.0.1`
+   (`vite.config.ts`), como o backend: com "localhost" o nome cairia primeiro
+   no IPv6.
 4. **Seed aplicado hoje.** O seed ancora "hoje" no dia em que roda: de um dia
    pro outro, os registros "de hoje" viram "ontem" e baterias falham sem bug.
    Refazer (na raiz; só mexe nos ids `5eed…`, nunca nos seus dados):
@@ -63,6 +65,27 @@ da bateria. `api/run-uso-test.mjs` prova isso num ambiente sem `DATABASE_URL`.
 Uma bateria só passa com **saída 0 e "N de N" com N > 0**: a que não achou o
 que medir, ou que parou sem resumo, conta como falha.
 
+**Falha de CONEXÃO × falha REAL** (`falhas.mjs`, testado em `unidade/falhas-classificacao`):
+- **CONEXÃO** só quando o DIAGNÓSTICO registra erro de rede num pedido ou no console
+  (`net::ERR_CONNECTION_REFUSED`, `ERR_EMPTY_RESPONSE`, `ERR_ADDRESS_IN_USE`, `Failed to fetch`,
+  pedido com 502), a navegação é recusada (`net::ERR_… at http…`) ou o Node dá `fetch failed`
+  com `ECONNREFUSED`/`ECONNRESET`, **e** os PIDs das portas do app e do backend são os mesmos
+  antes e depois, **e** a saúde responde logo depois.
+- Todo o resto é **REAL**, inclusive servidor trocado ou caído.
+- **Repetição:** CONEXÃO ganha **uma** repetição ("OK na repetição (conexão)"; duas seguidas
+  = FALHOU). REAL nunca se repete sozinha.
+- **Aviso:** com 3 ou mais repetições na rodada, o resumo avisa ("ATENÇÃO: N repetições por
+  conexão nesta rodada").
+- **Log:** toda falha grava `out/falhas/<data>-<grupo>-<bateria>-t<tentativa>.log` (fora do git)
+  com a saída inteira, sem segredos, mais a memória, os PIDs e o início dos processos das portas
+  e o `TIME_WAIT` por porta.
+- **Gate:** bateria de **layout** não roda com menos de 2 GB livres; conta como falha e diz o
+  motivo.
+
+**Roteiro de mutação:** uma mutação só conta como **morta** se ao menos uma bateria falhou como
+**REAL**. Se todas as falhas da rodada foram de CONEXÃO, a rodada se repete: a rede que piscou
+não prova nada sobre o código.
+
 | Pasta | O quê |
 | --- | --- |
 | `banco/` | Casos SQL das migrations (fase, duração estimada, medidas, treino): cada recusa pela constraint certa. Rodam pelo `psql` do container (`PG_CONTAINER`). |
@@ -71,10 +94,10 @@ que medir, ou que parou sem resumo, conta como falha.
 | `layout/` | Sem rolagem lateral, nada fora da tela e folga do anel de foco, de 320 a 1280, na janela real (barra de rolagem visível). Prints em `out/`. |
 | `ferramentas/` | Procedimentos manuais, fora do `npm run tudo` (abaixo). |
 
-Endereços: `APP_URL` e `API_URL` (padrão `localhost:5173` e `localhost:5173/api`,
+Endereços: `APP_URL` e `API_URL` (padrão `127.0.0.1:5173` e `127.0.0.1:5173/api`,
 o proxy do site), em `config.mjs`. Ex.: bateria só de API contra um backend de
 teste na 3334 apontado pra um banco restaurado, sem Vite no meio:
-`API_URL=http://localhost:3334 npm run api` (as de tela vão pela página, então
+`API_URL=http://127.0.0.1:3334 npm run api` (as de tela vão pela página, então
 pedem a instância isolada inteira, abaixo).
 
 ## Ferramentas (manuais)
@@ -147,8 +170,12 @@ API_PROXY_TARGET=http://127.0.0.1:3334 npx vite --port 5174 --strictPort
 
 # baterias contra a instância (em tests/): o APP_URL leva a API junto (5174/api);
 # as que usam o banco direto também precisam do DATABASE_URL da cópia
-APP_URL=http://localhost:5174 node --env-file=../backend/.env api/seed-obras.mjs
+APP_URL=http://127.0.0.1:5174 node --env-file=../backend/.env api/seed-obras.mjs
 ```
+
+- O Vite da instância herda o `host: '127.0.0.1'` do `vite.config.ts`. Uma cópia do
+  código ANTERIOR a essa configuração (um "antes" de comparação de prints) escuta
+  em `[::1]`: suba-a com `npx vite --host 127.0.0.1 --port 5174 --strictPort`.
 
 - O backend da instância lê o mesmo `.env`: a mesma senha de teste e o mesmo
   `SESSION_SECRET`, então o cookie das baterias vale nas duas.

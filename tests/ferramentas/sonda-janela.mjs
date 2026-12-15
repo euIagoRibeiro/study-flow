@@ -19,7 +19,7 @@ import { apiFetch } from '../sessao.mjs'
 
 const CONTAINER = 'study-flow-postgres-1'
 const TEMP = 'studyflow_sonda'
-const API = 'http://localhost:3334'
+const API = 'http://127.0.0.1:3334'
 if (!process.env.DATABASE_URL) throw new Error('rodar com --env-file=../backend/.env')
 const original = new URL(process.env.DATABASE_URL)
 if (original.pathname !== '/studyflow') throw new Error(`banco inesperado: ${original.pathname}`)

@@ -4,11 +4,12 @@
 // (com filtro: npm run telas -- a3e1). O grupo é sempre explícito: sem argumento
 // ele recusa e lista os grupos (tudo também se escreve)
 import { spawnSync } from 'node:child_process'
-import { readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { freemem } from 'node:os'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import pg from 'pg'
 import { API, APP, TESTS } from './config.mjs'
+import { classifyFailure, maskSecrets, nextStep, parseNetstat, roundWarning } from './falhas.mjs'
 import { sessionCookie } from './sessao.mjs'
 
 // Ordem dentro de cada grupo = a das etapas. Argumento extra = outra rodada
@@ -37,7 +38,7 @@ const groups = {
     'descricao-quebra.mjs', 'sessao-excluir.mjs', 'notas-historico.mjs', 'notas-editar.mjs', 'sessao-selecoes-lapis.mjs', 'sessao-selecoes-cronometro.mjs', 'sessao-excluir-nota.mjs', 'nota-cronometro.mjs', 'medidas-painel.mjs', 'medidas-linhas.mjs', 'cronometro-trava.mjs', 'registrar-trava.mjs', 'historico-filtros.mjs', 'historico-tags.mjs', 'historico-obras.mjs', 'historico-dia.mjs', 'historico-calendario.mjs', 'tempo-selecao.mjs',
   ],
   // Funções puras do frontend (módulos sem imports): sem banco, API, seed nem navegador
-  unidade: ['medidas-texto.mjs', 'timer-erros.mjs', 'manual-campos.mjs', 'calendario.mjs', 'sessoes-nota.mjs', 'historico-filtros-memoria.mjs', 'historico-vazio.mjs', 'historico-tags.mjs', 'historico-obras.mjs', 'sessao-selecoes.mjs', 'sessao-selecoes-cronometro.mjs', 'tempo-selecao.mjs'],
+  unidade: ['medidas-texto.mjs', 'timer-erros.mjs', 'manual-campos.mjs', 'calendario.mjs', 'sessoes-nota.mjs', 'historico-filtros-memoria.mjs', 'historico-vazio.mjs', 'historico-tags.mjs', 'historico-obras.mjs', 'falhas-classificacao.mjs', 'sessao-selecoes.mjs', 'sessao-selecoes-cronometro.mjs', 'tempo-selecao.mjs'],
   layout: [
     'overflow.mjs', 'p4b-layout.mjs', 'a1d-layout.mjs', 'm4-layout.mjs',
     'm5-layout.mjs', 'a3d-layout.mjs', 'a3e-layout.mjs', 'a3f-layout.mjs', 'topo.mjs',
@@ -161,28 +162,98 @@ function runSql(file) {
     decodeURIComponent(user.username), '-d', user.pathname.slice(1), '-v', 'ON_ERROR_STOP=1', '-X'],
   { input: sql, encoding: 'utf8' })
 }
+
+// Falha de CONEXÃO (a rede local piscou com os servidores de pé) ganha UMA repetição; a REAL nunca (tests/falhas.mjs).
+// Toda falha grava o log inteiro em tests/out/falhas/ (fora do git), com o estado das portas do app e do backend
+const MIN_LAYOUT_GB = 2
+const appPort = Number(new URL(APP).port || 80)
+const backendPort = Number(process.env.BACKEND_PORT ?? (appPort === 5174 ? 3334 : 3333))
+const PORTS = [appPort, backendPort]
+const FAIL_DIR = join(TESTS, 'out', 'falhas')
+let repeatsInRound = 0
+function netSnapshot() {
+  if (process.platform !== 'win32') return { listeners: Object.fromEntries(PORTS.map((p) => [p, null])), timeWait: {} }
+  return parseNetstat(spawnSync('netstat', ['-ano'], { encoding: 'utf8' }).stdout ?? '', PORTS)
+}
+function startTimes(pids) {
+  const ids = [...new Set(pids.filter(Boolean))]
+  if (process.platform !== 'win32' || ids.length === 0) return {}
+  const r = spawnSync('powershell', ['-NoProfile', '-Command',
+    `Get-Process -Id ${ids.join(',')} -ErrorAction SilentlyContinue | ForEach-Object { "$($_.Id) $($_.StartTime.ToString('o'))" }`],
+  { encoding: 'utf8' })
+  return Object.fromEntries((r.stdout ?? '').trim().split('\n').filter(Boolean).map((l) => l.trim().split(' ')))
+}
+async function healthy() {
+  try {
+    return (await fetch(`${API}/health`, { signal: AbortSignal.timeout(3000) })).ok
+  } catch {
+    return false
+  }
+}
+function writeFailureLog({ group, name, attempt, cls, output, before, after, health, freeGb }) {
+  mkdirSync(FAIL_DIR, { recursive: true })
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15)
+  const safe = (text) => text.replace(/[^\w.-]+/g, '_')
+  const file = join(FAIL_DIR, `${stamp}-${safe(group)}-${safe(name)}-t${attempt}.log`)
+  const times = startTimes([...Object.values(before.listeners), ...Object.values(after.listeners)])
+  const port = (p) => `${p}: PID ${before.listeners[p] ?? '—'} (início ${times[before.listeners[p]] ?? '?'}) → depois ${after.listeners[p] ?? '—'}`
+  writeFileSync(file, [
+    `bateria: ${group}/${name}   tentativa: ${attempt}`,
+    `classe: ${cls.kind} (${maskSecrets(cls.reason)})`,
+    `hora: ${new Date().toISOString()}`,
+    `memória livre antes: ${freeGb} GB; depois: ${(freemem() / 1024 ** 3).toFixed(2)} GB`,
+    `portas: ${PORTS.map(port).join('; ')}`,
+    `TIME_WAIT por porta (antes → depois): ${PORTS.map((p) => `${p}: ${before.timeWait[p] ?? '?'} → ${after.timeWait[p] ?? '?'}`).join('; ')}`,
+    `saúde depois: ${health ? 'respondeu' : 'NÃO respondeu'}`,
+    '--- saída inteira ---',
+    maskSecrets(output),
+  ].join('\n'))
+  return file
+}
+
 for (const group of chosen) {
   console.log(`\n== ${group}`)
   for (const entry of groups[group]) {
     const [file, ...args] = [].concat(entry)
     const name = nameOf(entry)
     if (only && (exact ? name !== only : !file.includes(only))) continue
-    const started = Date.now()
-    const freeGb = (freemem() / 1024 ** 3).toFixed(2)
-    const r = group === 'banco'
-      ? runSql(file)
-      : spawnSync(process.execPath, [join(TESTS, group, file), ...args],
-          { cwd: TESTS, encoding: 'utf8', env: process.env })
-    const output = `${r.stdout ?? ''}${r.stderr ?? ''}`
-    const total = summary(output)
-    const [ok, of] = (total.match(/(\d+) de (\d+)/) ?? []).slice(1).map(Number)
-    // Passa só com saída 0 E "N de N" com N > 0: bateria que não achou o
-    // que medir (0 de 0) ou que terminou sem resumo é falha
-    const passed = r.status === 0 && of > 0 && ok === of
-    const seconds = ((Date.now() - started) / 1000).toFixed(0)
-    console.log(`${passed ? 'OK    ' : 'FALHOU'} ${name.padEnd(26)} ${total || '(sem resumo)'}  ${seconds}s`)
-    if (!passed) {
+    let attempt = 1
+    let outcome = null
+    while (outcome === null) {
+      const freeGb = (freemem() / 1024 ** 3).toFixed(2)
+      // Bateria de layout longa não roda com pouca memória: o navegador e o Vite passam a estourar tempo
+      if (group === 'layout' && freemem() < MIN_LAYOUT_GB * 1024 ** 3) {
+        console.log(`FALHOU ${name.padEnd(26)} NÃO RODOU: memória livre ${freeGb} GB, abaixo de ${MIN_LAYOUT_GB} GB`)
+        outcome = 'FALHOU'
+        break
+      }
+      const before = netSnapshot()
+      const started = Date.now()
+      const r = group === 'banco'
+        ? runSql(file)
+        : spawnSync(process.execPath, [join(TESTS, group, file), ...args],
+            { cwd: TESTS, encoding: 'utf8', env: process.env })
+      const output = `${r.stdout ?? ''}${r.stderr ?? ''}`
+      const total = summary(output)
+      const [ok, of] = (total.match(/(\d+) de (\d+)/) ?? []).slice(1).map(Number)
+      // Passa só com saída 0 E "N de N" com N > 0: bateria que não achou o
+      // que medir (0 de 0) ou que terminou sem resumo é falha
+      const passed = r.status === 0 && of > 0 && ok === of
+      const seconds = ((Date.now() - started) / 1000).toFixed(0)
+      if (passed) {
+        const again = attempt > 1
+        console.log(`OK     ${name.padEnd(26)} ${total}  ${seconds}s${again ? '  [OK na repetição (conexão)]' : ''}`)
+        outcome = again ? 'OK na repetição (conexão)' : 'OK'
+        break
+      }
+      const after = netSnapshot()
+      const health = await healthy()
+      const cls = classifyFailure({ output, pidsBefore: before.listeners, pidsAfter: after.listeners, healthAfter: health })
+      const log = writeFailureLog({ group, name, attempt, cls, output, before, after, health, freeGb })
+      console.log(`FALHOU ${name.padEnd(26)} ${total || '(sem resumo)'}  ${seconds}s  [${cls.kind}]`)
       console.log(`         memória livre antes da bateria: ${freeGb} GB`)
+      console.log(`         classe ${cls.kind}: ${maskSecrets(cls.reason).slice(0, 180)}`)
+      console.log(`         log inteiro: ${relative(TESTS, log)}`)
       // O bloco "DIAGNÓSTICO …" (tests/diagnostico.mjs) inteiro: o cabeçalho e as linhas recuadas que o seguem
       const lines = output.split('\n')
       const start = lines.findIndex((l) => l.startsWith('DIAGNÓSTICO'))
@@ -190,13 +261,26 @@ for (const group of chosen) {
       while (start >= 0 && end + 1 < lines.length && /^ {2}\S/.test(lines[end + 1])) end++
       const diagnostic = start >= 0 ? lines.slice(start, end + 1) : []
       const rest = lines.filter((l, i) => !(i >= start && i <= end && start >= 0))
-      console.log(rest.filter((l) => /FALH|Error|erro/i.test(l)).slice(0, 8).map((l) => `         ${l}`).join('\n'))
-      if (diagnostic.length > 0) console.log(diagnostic.map((l) => `         ${l}`).join('\n'))
+      console.log(maskSecrets(rest.filter((l) => /FALH|Error|erro/i.test(l)).slice(0, 8).map((l) => `         ${l}`).join('\n')))
+      if (diagnostic.length > 0) console.log(maskSecrets(diagnostic.map((l) => `         ${l}`).join('\n')))
+      if (nextStep(cls.kind, attempt) === 'repetir') {
+        repeatsInRound += 1
+        console.log('         repetindo UMA vez (falha de conexão)')
+        attempt += 1
+        continue
+      }
+      outcome = 'FALHOU'
     }
-    results.push({ name: `${group}/${name}`, passed })
+    results.push({ name: `${group}/${name}`, passed: outcome !== 'FALHOU', repeats: attempt - 1 })
   }
 }
 const failed = results.filter((r) => !r.passed)
 console.log(`\n${results.length - failed.length} de ${results.length} baterias passaram`)
+const repeated = results.filter((r) => r.repeats > 0)
+if (repeated.length) {
+  console.log(`repetidas por conexão: ${repeated.length} (${repeated.map((r) => `${r.name}: ${r.passed ? 'OK na repetição' : 'falhou de novo'}`).join('; ')})`)
+}
+const warning = roundWarning(repeatsInRound)
+if (warning) console.log(warning)
 if (failed.length) console.log(`falharam: ${failed.map((r) => r.name).join(', ')}`)
 process.exitCode = failed.length ? 1 : 0

@@ -10,6 +10,10 @@ const apiTarget = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:3333'
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
+    // Só IPv4, como o backend: sem host o Vite escutaria só em [::1] (o 1º endereço de "localhost"), e uma
+    // conexão que falhasse no IPv6 caía no 127.0.0.1 vazio e virava "recusada" (falsas falhas nas baterias)
+    host: '127.0.0.1',
+    strictPort: true,
     proxy: {
       '/api': {
         target: apiTarget,

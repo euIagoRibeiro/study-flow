@@ -7,7 +7,7 @@
 // 4. o app no próprio processo, com a espera em 25 ms por unidade e IPs forjados
 //    (por IP, teto geral, a senha certa entra depois de esperar); as erradas viram
 //    UMA linha de log por janela, só com a contagem;
-// 5. login pelo NAVEGADOR de verdade (Secure em http://localhost, /session 200);
+// 5. login pelo NAVEGADOR de verdade (Secure em http://127.0.0.1, /session 200);
 // 6. scripts/hash-senha.mjs (recusa senha curta e a TEST_PASSWORD).
 // Uso (raiz do repo): node --env-file=backend/.env tests/api/auth-test.mjs
 // BACKEND_DIR: uma cópia do backend (mutação), sem mexer no de desenvolvimento

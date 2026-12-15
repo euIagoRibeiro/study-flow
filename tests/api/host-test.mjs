@@ -36,8 +36,25 @@ async function withBackend(env, fn) {
   child.stdout.on('data', (d) => { out += d })
   child.stderr.on('data', (d) => { out += d })
   try {
-    for (let i = 0; i < 40 && !out.includes('API rodando'); i++) await pause(250)
-    if (!out.includes('API rodando')) throw new Error(`backend não subiu: ${out.trim().slice(0, 200)}`)
+    // Pronto = a saúde responde (até 30 s, a cada 250 ms), não uma espera fixa pela linha da saída: o arranque
+    // frio (disco, antivírus) já passou dos 10 s antigos. Anunciou e o loopback não responde em 2 s: segue, as
+    // checagens julgam (o endereço errado é o que elas medem)
+    const t0 = Date.now()
+    let announced = null
+    let up = false
+    while (Date.now() - t0 < 30_000 && child.exitCode === null) {
+      if ((await reach('127.0.0.1')) === 200) { up = true; break }
+      if (out.includes('API rodando')) {
+        announced ??= Date.now()
+        if (Date.now() - announced > 2000) break
+      }
+      await pause(250)
+    }
+    if (!up && !out.includes('API rodando')) {
+      throw new Error(`backend não subiu em 30 s: ${out.trim().slice(0, 200)}`)
+    }
+    console.log(`  (backend ${up ? 'respondeu' : 'anunciou sem responder em 127.0.0.1'} em ${Date.now() - t0} ms)`)
+    for (let i = 0; i < 20 && !out.includes('API rodando'); i++) await pause(50)
     await fn(out.trim())
   } finally {
     child.kill()
