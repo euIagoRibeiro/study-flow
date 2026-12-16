@@ -1,3 +1,4 @@
+import { Agent } from 'node:http'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
@@ -6,6 +7,9 @@ import { defineConfig } from 'vite'
 // tira o prefixo (/api/tasks chega como /tasks). API_PROXY_TARGET troca o
 // destino (instância isolada); sem VITE_, não vai pro código do site
 const apiTarget = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:3333'
+// Só o servidor de dev (na produção a Vercel reescreve /api): sem agente, o proxy abria e fechava duas conexões por pedido.
+// Ociosa fecha em 60 s, antes dos 120 s do keepAliveTimeout do backend
+const apiAgent = new Agent({ keepAlive: true, timeout: 60_000 })
 
 export default defineConfig({
   plugins: [react(), tailwindcss()],
@@ -17,6 +21,7 @@ export default defineConfig({
     proxy: {
       '/api': {
         target: apiTarget,
+        agent: apiAgent,
         rewrite: (path) => path.replace(/^\/api/, ''),
       },
     },

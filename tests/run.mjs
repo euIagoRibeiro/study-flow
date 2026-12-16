@@ -20,7 +20,7 @@ const groups = {
     'seed-dashboard.sql', 'seed-selecoes.sql', 'seed-obras.sql'],
   api: ['p2-test.mjs', 'pool-erro-test.mjs', 'a1b-test.mjs', 'm2-test.mjs', 'a3b-test.mjs', 'dashboard-test.mjs', 's2a-test.mjs',
     's2b-test.mjs', 's2c-test.mjs', 'seed-selecoes.mjs', 'tag-corrida-test.mjs', 'o2a-test.mjs', 'o2b-test.mjs',
-    'obra-corrida-test.mjs', 'o2c-test.mjs', 'fk-catalogo-test.mjs', 'seed-obras.mjs', 'tempo-test.mjs', 'host-test.mjs',
+    'obra-corrida-test.mjs', 'o2c-test.mjs', 'fk-catalogo-test.mjs', 'seed-obras.mjs', 'tempo-test.mjs', 'host-test.mjs', 'proxy-keepalive-test.mjs',
     'estimativa-segundos-test.mjs', 'auth-test.mjs', 'rotas-fechadas-test.mjs',
     'protecoes-test.mjs', 'db-ssl-test.mjs', 'cache-test.mjs', 'vercel-config-test.mjs',
     'run-uso-test.mjs', 'sessao-excluir-test.mjs', 'sessao-corrida-test.mjs', 'medidas-painel-test.mjs', 'medidas-contexto-test.mjs',
