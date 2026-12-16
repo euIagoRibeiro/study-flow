@@ -4,7 +4,8 @@
 
 // Linha do bloco DIAGNÓSTICO (tests/diagnostico.mjs): "  -914ms [hora ISO] texto"
 const DIAG_LINE = /^\s*-\d+ms\s/
-const NET_ERROR = /net::ERR_(CONNECTION_REFUSED|EMPTY_RESPONSE|ADDRESS_IN_USE)\b/
+// NO_BUFFER_SPACE: o Windows sem buffer ou porta para abrir a conexão (visto com milhares de TIME_WAIT no loopback)
+const NET_ERROR = /net::ERR_(CONNECTION_REFUSED|EMPTY_RESPONSE|ADDRESS_IN_USE|NO_BUFFER_SPACE)\b/
 const REQUEST_502 = /\s(GET|POST|PUT|PATCH|DELETE|HEAD) \S+ 502 em \d+ms/
 
 // O sinal de rede, com o trecho que o mostra (ou null). Só conta o que o DIAGNÓSTICO registrou de pedido e de console,
@@ -19,12 +20,12 @@ export function networkSignal(output) {
     if (REQUEST_502.test(line)) return line.trim()
   }
   // A navegação recusada (page.goto) não passa pelo DIAGNÓSTICO (ele só registra fetch/xhr): vem como exceção do Puppeteer
-  const navigation = lines.find((l) => /net::ERR_(CONNECTION_REFUSED|EMPTY_RESPONSE|ADDRESS_IN_USE) at https?:\/\//.test(l))
+  const navigation = lines.find((l) => /net::ERR_(CONNECTION_REFUSED|EMPTY_RESPONSE|ADDRESS_IN_USE|NO_BUFFER_SPACE) at https?:\/\//.test(l))
   if (navigation) return navigation.trim()
   const text = lines.join('\n')
   const fetchFailed = text.indexOf('TypeError: fetch failed')
-  if (fetchFailed >= 0 && /\b(ECONNREFUSED|ECONNRESET)\b/.test(text.slice(fetchFailed, fetchFailed + 2000))) {
-    return 'TypeError: fetch failed (ECONNREFUSED/ECONNRESET)'
+  if (fetchFailed >= 0 && /\b(ECONNREFUSED|ECONNRESET|ENOBUFS)\b/.test(text.slice(fetchFailed, fetchFailed + 2000))) {
+    return 'TypeError: fetch failed (ECONNREFUSED/ECONNRESET/ENOBUFS)'
   }
   return null
 }

@@ -1,6 +1,6 @@
 // Unidade: a classificação das falhas das baterias (tests/falhas.mjs). Nas saídas de CONEXÃO, as linhas de rede do
 // DIAGNÓSTICO são as REAIS das rodadas (só "localhost" trocado pelo endereço de hoje); a 1ª linha FALHOU de alguns blocos
-// foi resumida. Os casos REAIS incluem os parecidos que não
+// foi resumida; o único texto inventado é o ENOBUFS do Node (sem amostra real). Os casos REAIS incluem os parecidos que não
 // podem virar CONEXÃO: o texto fora do DIAGNÓSTICO, o ECONNREFUSED esperado pela host-test, servidor trocado ou caído,
 // a saúde que não volta, o 400 injetado, o 502 só no texto do console. Também: uma repetição só, só para CONEXÃO; o aviso
 // de 3 repetições; o mascaramento de segredos; a leitura do netstat. Sem banco, API nem navegador.
@@ -82,6 +82,29 @@ const FETCH_FAILED_0612 = `TypeError: fetch failed
         code: 'ECONNREFUSED',
       Error: connect ECONNREFUSED 127.0.0.1:5174
         code: 'ECONNREFUSED',`
+// dias-tag-layout de 15/12: as linhas de rede são as REAIS das duas quedas (a 1ª linha FALHOU e o cabeçalho, também reais);
+// na 2ª o DIAGNÓSTICO só tinha o console, na 1ª o pedido vem sozinho aqui (sem o "Failed to fetch" que o acompanhava)
+const DIAS_1512_CONSOLE = `FALHOU exceção: Waiting failed: 10000ms exceeded
+DIAGNÓSTICO da falha "FALHOU exceção: Waiting failed: 10000ms exceeded" às 2026-12-15T20:05:05.069Z: memória livre 3.20 GB
+  -11019ms 2026-12-15T20:04:54.050Z navegou: http://127.0.0.1:5173/painel?periodo=semana&inicio=2025-06-02
+  -10972ms 2026-12-15T20:04:54.097Z console: Failed to load resource: net::ERR_NO_BUFFER_SPACE
+
+279 de 280`
+const DIAS_1512_PEDIDO = `FALHOU exceção: Waiting failed: 10000ms exceeded
+DIAGNÓSTICO da falha "FALHOU exceção: Waiting failed: 10000ms exceeded" às 2026-12-15T20:03:10.168Z: memória livre 3.38 GB
+  -10839ms 2026-12-15T20:02:59.329Z GET http://127.0.0.1:5173/api/selections falhou (net::ERR_NO_BUFFER_SPACE) em 32ms
+
+0 de 1`
+// INVENTADO no formato do Node (o "fetch failed" do undici com a causa do connect), SEM amostra real: nenhuma bateria
+// registrou um ENOBUFS do lado do Node até 15/12
+const FETCH_ENOBUFS = `TypeError: fetch failed
+    at node:internal/deps/undici/undici:13510:13
+  [cause]: Error: connect ENOBUFS 127.0.0.1:5173 - Local (undefined:undefined)
+      errno: -4060,
+      code: 'ENOBUFS',
+      syscall: 'connect',
+      address: '127.0.0.1',
+      port: 5173`
 
 isConexao('historico-calendario-layout 06/12: 6 de 7 GETs com 304 e 1 recusado em 31 ms', CALENDARIO_0612)
 isConexao('o4a-registrar 20/11: dois 400 injetados e depois o POST recusado em 4 ms', O4A_2011)
@@ -94,6 +117,10 @@ isConexao('fetch failed do Node com ECONNREFUSED, servidores de pé antes e depo
 isConexao('navegação recusada (exceção do page.goto, fora do DIAGNÓSTICO)', 'FALHOU exceção: net::ERR_CONNECTION_REFUSED at http://127.0.0.1:5173/historico')
 isConexao('ERR_EMPTY_RESPONSE num pedido', '  -1409ms 2026-11-21T01:00:58.609Z GET http://127.0.0.1:5199/api/tasks falhou (net::ERR_EMPTY_RESPONSE) em 19ms')
 isConexao('ERR_ADDRESS_IN_USE num pedido (porta local esgotada)', '  -31ms 2026-12-15T10:00:00.000Z GET http://127.0.0.1:5173/api/tags falhou (net::ERR_ADDRESS_IN_USE) em 2ms')
+isConexao('dias-tag-layout 15/12 (2ª queda): só ERR_NO_BUFFER_SPACE no console', DIAS_1512_CONSOLE)
+isConexao('dias-tag-layout 15/12 (1ª queda): só o pedido com ERR_NO_BUFFER_SPACE', DIAS_1512_PEDIDO)
+isConexao('fetch failed do Node com ENOBUFS (texto inventado)', FETCH_ENOBUFS)
+isConexao('navegação com ERR_NO_BUFFER_SPACE (exceção do page.goto)', 'FALHOU exceção: net::ERR_NO_BUFFER_SPACE at http://127.0.0.1:5173/painel')
 
 // ---------- REAL, inclusive os parecidos
 isReal('o mesmo fetch failed de 06/12, sem ninguém escutando antes (instância não pronta)', FETCH_FAILED_0612, { pidsBefore: { 5174: null, 3334: null }, pidsAfter: { 5174: null, 3334: null } })
@@ -122,7 +149,12 @@ isReal('tempo de navegação esgotado (memória baixa, não conexão)', `FALHOU 
 DIAGNÓSTICO da falha "FALHOU bateria sem erro inesperado: Navigation timeout of 10000 ms exceeded": memória livre 1.34 GB
   -10051ms 2026-12-10T22:28:04.248Z navegou: http://127.0.0.1:5173/historico `)
 isReal('host-test antiga: "backend não subiu" (espera fixa, não conexão)', 'FALHOU bateria sem erro inesperado: backend não subiu:  ()\n0 de 1')
+isReal('"net::ERR_NO_BUFFER_SPACE" citado numa checagem, fora do DIAGNÓSTICO', 'FALHOU o aviso cita net::ERR_NO_BUFFER_SPACE (net::ERR_NO_BUFFER_SPACE)\n12 de 13')
+isReal('ERR_NO_BUFFER_SPACE com o servidor trocado (PID novo)', DIAS_1512_CONSOLE, { pidsAfter: { 5173: 23204, 3333: 7777 } })
+isReal('ERR_NO_BUFFER_SPACE e a saúde não respondeu depois', DIAS_1512_CONSOLE, { healthAfter: false })
+isReal('ENOBUFS citado numa checagem, sem "TypeError: fetch failed"', 'FALHOU a mensagem não traz o código ENOBUFS (ENOBUFS)\n3 de 4')
 check('networkSignal devolve a linha que mostrou a conexão', networkSignal(CALENDARIO_0612)?.includes('falhou (net::ERR_CONNECTION_REFUSED)'), networkSignal(CALENDARIO_0612))
+check('networkSignal devolve a linha do ERR_NO_BUFFER_SPACE', networkSignal(DIAS_1512_CONSOLE) === '-10972ms 2026-12-15T20:04:54.097Z console: Failed to load resource: net::ERR_NO_BUFFER_SPACE', networkSignal(DIAS_1512_CONSOLE))
 
 // ---------- uma repetição só, só para CONEXÃO
 check('CONEXÃO na 1ª tentativa: repetir', nextStep('CONEXÃO', 1) === 'repetir')
