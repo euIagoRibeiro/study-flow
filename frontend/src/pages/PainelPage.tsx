@@ -8,6 +8,7 @@ import {
   getTimeBySubtag,
 } from '../api/dashboard'
 import BarChart from '../components/BarChart'
+import DaysByTagSection from '../components/DaysByTagSection'
 import FilterChips, { type ChipOption } from '../components/FilterChips'
 import { ChevronDownIcon } from '../components/icons'
 import MeasuresSection from '../components/MeasuresSection'
@@ -482,6 +483,16 @@ function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
         )}
       </section>
 
+      {/* No período "Dia" toda tag teria "1 dia": a seção não aparece */}
+      {period.kind !== 'dia' && (
+        <DaysByTagSection
+          period={period}
+          zone={zone}
+          tags={props.tags}
+          context={contextTag ?? null}
+          onOpen={(id) => go(period, id)}
+        />
+      )}
       <MeasuresSection period={period} zone={zone} />
 
       <SelectionTimeSection

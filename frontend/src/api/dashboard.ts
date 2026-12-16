@@ -3,6 +3,7 @@ import type {
   MeasureTotal,
   Phase,
   SelectionTimeItem,
+  TagDaysItem,
   TimeByContext,
 } from '../types'
 import { request } from './client'
@@ -99,6 +100,15 @@ export function getTimeBySelection(
   fuso: string,
 ): Promise<{ items: SelectionTimeItem[] }> {
   return request(`/dashboard/tempo-por-selecao?${query(de, ate, fuso)}`)
+}
+
+// Em quantos dias cada tag teve tempo no período (toda tag, de qualquer nível, com ao menos um dia)
+export function getDaysByTag(
+  de: Date,
+  ate: Date,
+  fuso: string,
+): Promise<{ items: TagDaysItem[] }> {
+  return request(`/dashboard/dias-por-tag?${query(de, ate, fuso)}`)
 }
 
 // As mesmas quantidades, por contexto (raiz do registro), pra linha de cada contexto do Tempo

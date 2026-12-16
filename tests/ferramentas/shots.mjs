@@ -15,7 +15,8 @@
 // --sem-medidas, pra seção "Medidas" do Painel (MA4): as outras telas têm que dar 0 pixels, e no
 // Painel só muda a partir da seção (o "antes" é a mesma árvore com a seção escondida, sem stash);
 // --sem-tag-filtro, pro gatilho "Tags" do Histórico (a linha dele some e a faixa volta à altura de antes);
-// --sem-obra-filtro, pro gatilho "Obras" do Histórico (abaixo de 640 a faixa volta à altura de antes)
+// --sem-obra-filtro, pro gatilho "Obras" do Histórico (abaixo de 640 a faixa volta à altura de antes);
+// --sem-dias, pra seção "Dias por tag" do Painel (o Painel volta a ser o de antes da seção)
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { APP, CHROME, OUT as here } from '../config.mjs'
@@ -73,6 +74,14 @@ if (process.argv.includes('--sem-obra-filtro')) {
   await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
     style.textContent = '[data-work-filter] { display: none !important; }'
+    document.head.append(style)
+  }))
+}
+// Com --sem-dias, esconde a seção "Dias por tag" do Painel
+if (process.argv.includes('--sem-dias')) {
+  await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style')
+    style.textContent = 'section[aria-label="Dias por tag"] { display: none !important; }'
     document.head.append(style)
   }))
 }

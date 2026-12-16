@@ -293,6 +293,15 @@ export type SelectionTimeItem = {
   options: { optionId: string | null; seconds: number }[]
 }
 
+// Painel, dias por tag: em quantos dias locais a tag teve tempo, o primeiro e o último ('AAAA-MM-DD') e o tempo
+export type TagDaysItem = {
+  tagId: string
+  days: number
+  firstDay: string
+  lastDay: string
+  seconds: number
+}
+
 // Painel, medidas por contexto: um item por contexto (raiz) com as suas medidas (as mesmas de MeasureTotal)
 export type MeasuresByContext = {
   items: { tagId: string; measures: MeasureTotal[] }[]
