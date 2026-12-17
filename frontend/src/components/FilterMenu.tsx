@@ -19,6 +19,7 @@ export function FilterTrigger({
   panelId: string
   ref: Ref<HTMLButtonElement>
   onToggle: () => void
+  onClose: () => void
 }) {
   return (
     <div
@@ -35,6 +36,13 @@ export function FilterTrigger({
         aria-expanded={props.open}
         aria-controls={props.open ? props.panelId : undefined}
         onClick={props.onToggle}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape' && props.open) {
+            event.preventDefault()
+            event.stopPropagation()
+            props.onClose()
+          }
+        }}
         className={`relative inline-flex max-w-full min-w-0 items-center gap-1 font-interface text-sm after:absolute after:inset-x-0 ${focusRing} ${
           props.active
             ? 'h-9 rounded-full border border-tinta bg-tinta px-3 font-semibold text-papel after:-top-px after:-bottom-[9px]'

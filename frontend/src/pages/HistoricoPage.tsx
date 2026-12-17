@@ -397,6 +397,7 @@ function HistoricoPage(props: {
                     setTagsOpen(true)
                   }
                 }}
+                onClose={closeTags}
               />
             )}
             {works.length > 0 && (
@@ -424,6 +425,7 @@ function HistoricoPage(props: {
                     setWorksOpen(true)
                   }
                 }}
+                onClose={closeWorks}
               />
             )}
           </div>
