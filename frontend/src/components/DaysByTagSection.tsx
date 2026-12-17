@@ -65,7 +65,7 @@ function DaysByTagSection(props: {
             </h3>
           )}
           {rows.length === 0 ? (
-            <p className="text-sm text-tinta-suave">
+            <p className="py-6 text-center text-sm text-tinta-suave">
               {context
                 ? `Nenhum dia com estudo em ${context.name} ${noun}.`
                 : `Nenhum dia com estudo ${noun}.`}

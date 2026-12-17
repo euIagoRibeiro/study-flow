@@ -1,13 +1,15 @@
 // Layout da seção "Dias por tag" do Painel em 7 larguras (320 a 1280), claro e escuro, janela real (barra de rolagem
 // clássica). Resposta INJETADA de GET /dashboard/dias-por-tag e tags inventadas ("ZD …") somadas às reais (nada é
 // gravado), com valores no limite: 365 dias, "1 jan a 31 dez", 312h45 e nomes de 30 caracteres. Estados: contextos (com
-// a arquivada), contexto aberto (caminho longo e a linha "Em X · 365 dias · 1 jan a 31 dez"), vazio e falha. Confere:
+// a arquivada), contexto aberto (caminho longo e a linha "Em X · 365 dias · 1 jan a 31 dez"), vazio, contexto vazio (raiz
+// inventada sem nenhum dia) e falha. Os dois vazios: centralizados (cada linha do texto a ≤ 1 px do centro da seção), 24 px
+// em cima e embaixo e o mesmo estilo calculado dos vazios das outras seções do Painel na mesma página. Confere também:
 // sem rolagem lateral; a tabela e a linha do contexto dentro da coluna; Dias e Tempo numa linha só; o intervalo numa linha,
 // ou em duas (cortado no " a ") só abaixo de 360 e com 13 caracteres ou mais; o nome
 // quebra dentro da própria célula sem invadir a vizinha; o alvo do nome que abre o contexto com ≥ 44 px, sem passar da
 // própria linha da tabela; anel de foco inteiro; contraste no pixel ≥ 4,5 (introdução, intervalo, "(arquivada)", linha do
 // contexto, vazio), e intervalo, "(arquivada)" e introdução na cor do token tinta-suave. Imprime quantas linhas a linha do contexto ocupa em cada largura. DTL_SO_320=1: só 320, sem folha.
-// Folhas em tests/out/dt-prints/dias-light.png e -dark.png (320, 360 e 1280 × 4 estados).
+// Folhas em tests/out/dt-prints/dias-light.png e -dark.png (320, 360 e 1280 × 5 estados).
 // Uso: node --env-file=backend/.env tests/layout/dias-tag-layout.mjs
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -26,12 +28,13 @@ mkdirSync(outDir, { recursive: true })
 const realTags = await (await apiFetch(`${API}/tags`)).json()
 const template = realTags[0]
 const id = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`
-const T = { L: id(801), LS: id(802), LSS: id(803), V: id(804), X: id(805), E: id(806) }
+const T = { L: id(801), LS: id(802), LSS: id(803), V: id(804), X: id(805), E: id(806), M: id(807) }
 const tag = (tid, name, parentId, level, active = true) => ({ ...template, id: tid, name, parentId, level, active, tracksPhase: false, tracksWorkout: false })
 const MINE = [
   tag(T.L, 'ZDContextoComNomeLongoSemEspac', null, 1), tag(T.LS, 'SubtagComNomeLongoTambemXYZW1', T.L, 2),
   tag(T.LSS, 'TemaDeTerceiroNivelBemLongoZZ', T.LS, 3), tag(T.V, 'ZD Vestibular', null, 1),
   tag(T.X, 'ZDArquivadaComNomeLongoSemEsp', null, 1, false), tag(T.E, 'Inglês', T.V, 2),
+  tag(T.M, 'ZD Música', null, 1), // sem nenhum dia: o vazio com contexto aberto
 ]
 const item = (tagId, days, firstDay, lastDay, seconds) => ({ tagId, days, firstDay, lastDay, seconds })
 const ITEMS = [
@@ -46,6 +49,7 @@ const WEEK = '/painel?periodo=semana&inicio=2025-06-02'
 const STATES = {
   contextos: { mode: 'dados', path: WEEK },
   contexto: { mode: 'dados', path: `${WEEK}&contexto=${T.L}` },
+  contextoVazio: { mode: 'dados', path: `${WEEK}&contexto=${T.M}` },
   vazio: { mode: 'vazio', path: WEEK },
   falha: { mode: 'falha', path: WEEK },
 }
@@ -110,7 +114,18 @@ const measure = (page) => page.evaluate(`(() => {
   const intro = section.querySelector(':scope > p')
   const empty = [...section.querySelectorAll('p')].find((p) => p.textContent.trim().startsWith('Nenhum dia'))
   const alert = section.querySelector('[role="alert"] p')
+  // Vazio: estilo calculado, respiro e posição de cada linha do texto contra o centro da seção; e o mesmo estilo dos vazios
+  // das outras seções do Painel na página (Tempo, Medidas e Seleções vêm vazios da API real na semana de 2025)
+  const look = (p) => { const s = getComputedStyle(p); return [s.textAlign, s.paddingTop, s.paddingBottom, s.fontSize, s.fontFamily, s.color].join(' | ') }
+  const emptyBox = empty ? (() => {
+    const r = document.createRange(); r.selectNodeContents(empty)
+    const mid = (sr.left + sr.right) / 2
+    const centers = [...r.getClientRects()].filter((q) => q.width > 0).map((q) => +((q.left + q.right) / 2 - mid).toFixed(2))
+    const others = [...document.querySelectorAll('main p')].filter((p) => !section.contains(p) && /^Nenhuma? (medida registrada|seleção escolhida|tempo dedicado)/.test(p.textContent.trim()))
+    return { text: empty.textContent.trim(), look: look(empty), centers, others: others.map((p) => ({ text: p.textContent.trim().slice(0, 30), look: look(p) })) }
+  })() : null
   return {
+    emptyBox,
     found: true, rows: rows.length,
     overflowX: document.documentElement.scrollWidth - vw,
     tableInside: !table || table.getBoundingClientRect().right <= sr.right + 0.5,
@@ -210,7 +225,20 @@ try {
           check(m.overlaps === 0 && m.cells.every((c) => c.days === 1 && c.tempo === 1 && c.range === (width < 360 && c.text.length >= 13 ? 2 : 1)), `${t}: células ${JSON.stringify(m.cells.map((c) => [c.text, c.range]))}, encostando ${m.overlaps}`)
           if (scheme === 'light') console.log(`linha do contexto em ${width}: ${m.ctx?.lines} linha(s)`)
         }
-        if (name === 'vazio') check(m.contrast.vazio >= 4.5, `${t}: contraste do vazio ${m.contrast.vazio?.toFixed(2)}`)
+        if (name === 'vazio' || name === 'contextoVazio') {
+          const e = m.emptyBox
+          const text = name === 'vazio' ? 'Nenhum dia com estudo nesta semana.' : 'Nenhum dia com estudo em ZD Música nesta semana.'
+          check(!!e && e.text === text, `${t}: texto do vazio "${e?.text}"`)
+          if (e) {
+            const [align, top, bottom] = e.look.split(' | ')
+            check(align === 'center' && top === '24px' && bottom === '24px', `${t}: vazio com ${align}, ${top} em cima e ${bottom} embaixo (esperado center e 24px)`)
+            check(e.centers.length > 0 && e.centers.every((d) => Math.abs(d) <= 1), `${t}: linhas do vazio fora do centro da seção ${JSON.stringify(e.centers)}`)
+            check(e.others.length >= 1 && e.others.every((o) => o.look === e.look), `${t}: estilo diferente dos outros vazios do Painel: ${e.look} × ${JSON.stringify(e.others)}`)
+          }
+          check(m.contrast.vazio >= 4.5, `${t}: contraste do vazio ${m.contrast.vazio?.toFixed(2)}`)
+          if (name === 'contextoVazio') check(!!m.ctx && m.ctx.text === 'Em ZD Música' && m.rows === 0, `${t}: contexto vazio com "${m.ctx?.text}" e ${m.rows} linhas`)
+          if (scheme === 'light' && width === 320) console.log(`${name}: comparado com ${e?.others.length ?? 0} vazio(s) de outras seções (${(e?.others ?? []).map((o) => o.text).join('; ')})`)
+        }
         if (name === 'falha') check(m.contrast.falha >= 4.5, `${t}: contraste da falha ${m.contrast.falha?.toFixed(2)}`)
       }
     }
