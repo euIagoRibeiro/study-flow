@@ -520,41 +520,42 @@ function TagsPage(props: {
           />
         ) : (
           <div className="flex min-h-11 items-center gap-2">
-            {/* Sem espaço numa linha, chips e contagem descem pra baixo do
-                nome (antes, o nome encolhia e a seta caía em cima do chip) */}
-            <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-x-2">
-              {children.length > 0 ? (
-                // Nome + seta = um botão só (mesmo padrão do "2 sessões ⌄"):
-                // alvo grande no celular, e o estado vai no aria-expanded
-                <button
-                  type="button"
-                  onClick={() => toggle(tag.id)}
-                  aria-expanded={isOpen}
-                  aria-controls={listId}
-                  aria-label={`Subtags de ${tag.name}`}
-                  className={`flex min-h-11 min-w-0 items-center gap-1 rounded-md text-left ${nameStyle} ${focusRing}`}
-                >
-                  {/* Span próprio: texto solto num flex não encolhe abaixo
+            {/* A contagem tem lugar fixo: abaixo de 640, sempre embaixo do nome
+                (recuo 0, o nome com a largura toda); a partir de 640, numa
+                coluna à direita, na linha de base da 1ª linha do nome. Os chips
+                ficam junto do nome, no mesmo bloco com quebra */}
+            <div className="grid min-w-0 flex-1 grid-cols-1 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-baseline sm:gap-x-3">
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                {children.length > 0 ? (
+                  // Nome + seta = um botão só (mesmo padrão do "2 sessões ⌄"):
+                  // alvo grande no celular, e o estado vai no aria-expanded
+                  <button
+                    type="button"
+                    onClick={() => toggle(tag.id)}
+                    aria-expanded={isOpen}
+                    aria-controls={listId}
+                    aria-label={`Subtags de ${tag.name}`}
+                    className={`flex min-h-11 min-w-0 items-center gap-1 rounded-md text-left ${nameStyle} ${focusRing}`}
+                  >
+                    {/* Span próprio: texto solto num flex não encolhe abaixo
                       da palavra, e a seta vazava do botão */}
-                  <span className="min-w-0 break-words">{tag.name}</span>
-                  <ChevronDownIcon
-                    className={`h-4 w-4 shrink-0 text-tinta-suave transition-transform ${isOpen ? 'rotate-180' : ''}`}
-                  />
-                </button>
-              ) : (
-                <span className={`min-w-0 break-words ${nameStyle}`}>
-                  {tag.name}
-                </span>
-              )}
-              {/* py-2.5: numa linha, centralizado igual; embaixo do nome,
-                  folga até a linha "Medida" (que sobe com -mt-1.5) */}
-              <span className="flex items-center gap-2 py-2.5">
+                    <span className="min-w-0 break-words">{tag.name}</span>
+                    <ChevronDownIcon
+                      className={`h-4 w-4 shrink-0 text-tinta-suave transition-transform ${isOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                ) : (
+                  <span className={`min-w-0 break-words ${nameStyle}`}>
+                    {tag.name}
+                  </span>
+                )}
                 {tag.tracksPhase && <span className={chipClass}>Fases</span>}
                 {tag.tracksWorkout && <span className={chipClass}>Treino</span>}
                 {!tag.active && <span className={chipClass}>Arquivada</span>}
-                <span className="shrink-0 font-dados text-meta text-tinta-suave tabular-nums">
-                  {registros(counts.get(tag.id) ?? 0)}
-                </span>
+              </div>
+              {/* mb-2.5: folga até a linha "Medida" (que sobe com -mt-1.5) */}
+              <span className="mb-2.5 font-dados text-meta text-tinta-suave tabular-nums sm:m-0 sm:text-right">
+                {registros(counts.get(tag.id) ?? 0)}
               </span>
             </div>
             <ActionMenu
