@@ -4,7 +4,8 @@
 // status com ele no nome; título repetido com o tipo), um painel de cada vez, URL com replace, OU entre obras, E com Tags,
 // Frequência, Período e ?dia=, recarregar mantém, id desconhecido ignorado, obra abandonada filtrável, linha "N registros em
 // N dias", lista vazia com as obras e "Ver tudo", calendário (marcadores e texto vazio), Escape/Pronto/Limpar, nada no
-// localStorage. Uso: node --env-file=backend/.env tests/telas/historico-obras.mjs
+// localStorage. Em 390 o painel é a folha (modal, o gatilho de Tags fica atrás dela); "um painel de cada vez" e o Escape com o
+// foco no gatilho (F0) se conferem em 1280, com o popover. Uso: node --env-file=backend/.env tests/telas/historico-obras.mjs
 import { API, APP, CHROME } from '../config.mjs'
 import { apiFetch, launch } from '../sessao.mjs'
 
@@ -92,7 +93,7 @@ try {
       trigger: trigger?.textContent.trim() ?? null,
       label: trigger?.getAttribute('aria-label') ?? null,
       expanded: trigger?.getAttribute('aria-expanded') ?? null,
-      panels: [...document.querySelectorAll('fieldset[id]')].map((f) => f.querySelector('legend')?.textContent),
+      panels: [...document.querySelectorAll('[data-filter-panel]')].map((f) => f.querySelector('legend')?.textContent),
       line: [...document.querySelectorAll('main p')].map((p) => p.textContent.trim()).find((t) => /^\d+ registros? em \d+ dias?$/.test(t)) ?? null,
       emptyText: [...document.querySelectorAll('main p')].map((p) => p.textContent.trim()).find((t) => /^Nenhum(a execução| registro)/.test(t)) ?? null,
       verTudo: [...document.querySelectorAll('main button')].some((b) => b.textContent.trim() === 'Ver tudo'),
@@ -101,10 +102,10 @@ try {
     }
   })
   const param = async () => new URL(`http://x${(await state()).where}`).searchParams.get('obras')
-  const rows = () => page.evaluate(() => [...document.querySelectorAll('fieldset[id] ul label')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()))
+  const rows = () => page.evaluate(() => [...document.querySelectorAll('[data-filter-panel] ul label')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()))
   const clickRow = async (start) => {
     const ok = await page.evaluate((s) => {
-      const label = [...document.querySelectorAll('fieldset[id] ul label')].find((l) => l.textContent.replace(/\s+/g, ' ').trim().startsWith(s))
+      const label = [...document.querySelectorAll('[data-filter-panel] ul label')].find((l) => l.textContent.replace(/\s+/g, ' ').trim().startsWith(s))
       if (!label) return false
       label.querySelector('input').click()
       return true
@@ -125,18 +126,37 @@ try {
   check('sem obras escolhidas: todos os registros e nenhuma linha', s.titles === ALL && s.line === null, s.titles)
   await toggle('Obras')
   s = await state()
-  const hint = await page.evaluate(() => document.querySelector('fieldset[id] p')?.textContent.trim())
+  const hint = await page.evaluate(() => document.querySelector('[data-filter-panel] p')?.textContent.trim())
   check('abrir: painel "Obras" com a dica', s.expanded === 'true' && s.panels.join('|') === 'Obras' && hint === 'Aparece o que estiver em qualquer uma.', `${s.panels} / ${hint}`)
   const r = await rows()
   check('ordem e rótulos do campo Obra do Registrar (em andamento; pausada, concluída, abandonada), tipo nos títulos repetidos',
     r.join('|') === 'ZT Berserk|ZT Dune|ZT Sem registro|ZT Soul Eater (pausada) · ZT Leitura › Mangá|ZT Soul Eater (concluída) · ZT Leitura › Anime|ZT Abandonada (abandonada)', r.join('|'))
-  // Um painel de cada vez
-  await toggle('Tags')
+  const sheet = await page.evaluate(() => {
+    const p = document.querySelector('[data-filter-panel]')
+    const t = document.querySelector('button[aria-label^="Tags:"]').getBoundingClientRect()
+    const hit = document.elementFromPoint(t.left + t.width / 2, t.top + t.height / 2)
+    return `${p?.dataset.filterPanel} ${p?.matches(':modal')} ${!!hit?.closest('[data-filter-panel]')}`
+  })
+  check('em 390, a folha de Obras é modal e o gatilho de Tags fica atrás dela', sheet === 'folha true true', sheet)
+  // Um painel de cada vez, em 1280 (popover): um clique no outro gatilho troca o painel
+  await page.keyboard.press('Escape')
+  await page.setViewport({ width: 1280, height: 900 })
+  await pause(150)
+  await toggle('Obras')
+  await page.click('button[aria-label^="Tags:"]')
+  await pause(80)
   s = await state()
   check('abrir Tags fecha Obras (um painel de cada vez)', s.panels.join('|') === 'Tags' && s.expanded === 'false', s.panels.join('|'))
-  await toggle('Obras')
+  await page.click('button[aria-label^="Obras:"]')
+  await pause(80)
   s = await state()
   check('abrir Obras fecha Tags', s.panels.join('|') === 'Obras', s.panels.join('|'))
+  // De volta a 390: cruzar o limite fecha o painel; abre de novo para seguir
+  await page.setViewport({ width: 390, height: 900 })
+  await pause(150)
+  check('cruzar o limite fecha o painel', (await state()).panels.length === 0)
+  await toggle('Obras')
+  s = await state()
 
   // ---------- 2. uma obra, OU, replace, localStorage
   const len0 = s.historyLength
@@ -155,12 +175,15 @@ try {
   check('tocar as caixinhas não grava as obras no localStorage', ![W.B, W.S1, 'obras'].some((x) => afterClicks.includes(x)), afterClicks)
 
   // ---------- 3. Escape, Pronto, Limpar obras
-  await page.focus('fieldset[id] input')
+  await page.focus('[data-filter-panel] input')
   await page.keyboard.press('Escape')
   await pause(60)
   let focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
   check('Escape fecha e o foco volta ao gatilho de Obras', (await state()).panels.length === 0 && focus?.startsWith('Obras:'), String(focus))
-  // Escape com o foco NO GATILHO (o padrão do seletor do Registrar): fecha; com o painel fechado, não abre
+  // Escape com o foco NO GATILHO (o padrão do seletor do Registrar): fecha; com o painel fechado, não abre. Em 1280 (popover):
+  // com a folha aberta o gatilho está inerte
+  await page.setViewport({ width: 1280, height: 900 })
+  await pause(150)
   await toggle('Obras')
   await page.focus('button[aria-label^="Obras:"]')
   await page.keyboard.press('Escape')
@@ -172,13 +195,15 @@ try {
   await pause(60)
   s = await state()
   check('Escape no gatilho de Obras com o painel fechado não abre', s.panels.length === 0 && s.expanded === 'false', String(s.expanded))
+  await page.setViewport({ width: 390, height: 900 })
+  await pause(150)
   await toggle('Obras')
-  await page.evaluate(() => [...document.querySelectorAll('fieldset[id] button')].find((b) => b.textContent.trim() === 'Pronto').click())
+  await page.evaluate(() => [...document.querySelectorAll('[data-filter-panel] button')].find((b) => b.textContent.trim() === 'Pronto').click())
   await pause(60)
   focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
   check('"Pronto" fecha e o foco volta ao gatilho', (await state()).panels.length === 0 && focus?.startsWith('Obras:'), String(focus))
   await toggle('Obras')
-  await page.evaluate(() => [...document.querySelectorAll('fieldset[id] button')].find((b) => b.textContent.trim() === 'Limpar obras').click())
+  await page.evaluate(() => [...document.querySelectorAll('[data-filter-panel] button')].find((b) => b.textContent.trim() === 'Limpar obras').click())
   await pause(80)
   s = await state()
   check('"Limpar obras" tira o ?obras= e a lista volta inteira', !s.where.includes('obras=') && s.titles === ALL, s.where)

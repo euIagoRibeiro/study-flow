@@ -126,6 +126,35 @@
   }
 }
 
+/* Exceção aprovada (F2): a folha dos filtros do Histórico sobe ao abrir, e o fundo aparece */
+@keyframes folha-sobe {
+  from {
+    transform: translateY(100%);
+  }
+}
+
+@keyframes folha-fundo {
+  from {
+    opacity: 0;
+  }
+}
+
+@utility animate-folha {
+  animation: folha-sobe 180ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
+@utility animate-folha-fundo {
+  animation: folha-fundo 150ms ease-out;
+
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+
 /* Só em elemento fixo ou flutuante, com texto em `tinta`. Sólido por
    padrão; vira vidro só se o navegador desfoca (sem desfoque, fundo
    translúcido atrapalharia a leitura); a preferência de reduzir

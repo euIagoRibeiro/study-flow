@@ -267,6 +267,15 @@ for (const width of [320, 375, 768, 1280]) {
   const useful = await page.evaluate(() => document.documentElement.clientWidth)
   await page.screenshot({ path: join(out, `historico-sessoes-${width}.png`), clip: { x: 0, y: 0, width: useful, height }, captureBeyondViewport: true })
 }
+// Painel de Tags ou Obras aberto: o flutuante (folha ou popover, desde a F2) sai no print da janela, sem esticar a página; o antigo
+// (no fluxo, no "antes" de antes da F2) sai da página até 16 px abaixo dele
+const PANEL = '[data-filter-panel], fieldset[id]'
+async function panelShot(path, useful) {
+  const floating = await page.evaluate(() => !!document.querySelector('[data-filter-panel]'))
+  if (floating) return page.screenshot({ path, clip: { x: 0, y: 0, width: useful, height: await page.evaluate(() => innerHeight) }, captureBeyondViewport: false })
+  const bottom = await page.evaluate(() => Math.ceil(document.querySelector('fieldset[id]').getBoundingClientRect().bottom + scrollY) + 16)
+  return page.screenshot({ path, clip: { x: 0, y: 0, width: useful, height: bottom }, captureBeyondViewport: true })
+}
 // Filtro de tags do Histórico: com uma tag (o contexto 5eed…100) e com o painel aberto e o 1º contexto aberto; só existe
 // no código que tem o filtro (no "antes" do HEAD, sem o gatilho, não sai foto). Recorte dos primeiros 1000 px
 for (const width of [320, 375, 768, 1280]) {
@@ -278,11 +287,10 @@ for (const width of [320, 375, 768, 1280]) {
   await page.screenshot({ path: join(out, `historico-tags-uma-${width}.png`), clip: { x: 0, y: 0, width: useful, height: 1000 }, captureBeyondViewport: true })
   await page.goto(`${APP}/historico`, { waitUntil: 'networkidle0' })
   await page.evaluate(() => document.querySelector('button[aria-label^="Tags:"]').click())
-  await page.waitForSelector('fieldset[id]')
-  await page.evaluate(() => document.querySelector('fieldset[id] button[aria-label^="Subtags de"]')?.click())
-  await new Promise((r) => setTimeout(r, 200))
-  const bottom = await page.evaluate(() => Math.ceil(document.querySelector('fieldset[id]').getBoundingClientRect().bottom + scrollY) + 16)
-  await page.screenshot({ path: join(out, `historico-tags-painel-${width}.png`), clip: { x: 0, y: 0, width: useful, height: bottom }, captureBeyondViewport: true })
+  await page.waitForSelector(PANEL)
+  await page.evaluate((sel) => document.querySelector(sel).querySelector('button[aria-label^="Subtags de"]')?.click(), PANEL)
+  await new Promise((r) => setTimeout(r, 300))
+  await panelShot(join(out, `historico-tags-painel-${width}.png`), useful)
 }
 // Filtro por obra do Histórico: com uma obra (a 1ª em andamento do seed) e com o painel aberto; só existe no código que tem o
 // filtro (no "antes" do HEAD, sem o gatilho, não sai foto). Recorte dos primeiros 1000 px
@@ -295,10 +303,9 @@ for (const width of [320, 375, 768, 1280]) {
   await page.screenshot({ path: join(out, `historico-obras-uma-${width}.png`), clip: { x: 0, y: 0, width: useful, height: 1000 }, captureBeyondViewport: true })
   await page.goto(`${APP}/historico`, { waitUntil: 'networkidle0' })
   await page.evaluate(() => document.querySelector('button[aria-label^="Obras:"]').click())
-  await page.waitForSelector('fieldset[id]')
-  await new Promise((r) => setTimeout(r, 200))
-  const bottom = await page.evaluate(() => Math.ceil(document.querySelector('fieldset[id]').getBoundingClientRect().bottom + scrollY) + 16)
-  await page.screenshot({ path: join(out, `historico-obras-painel-${width}.png`), clip: { x: 0, y: 0, width: useful, height: bottom }, captureBeyondViewport: true })
+  await page.waitForSelector(PANEL)
+  await new Promise((r) => setTimeout(r, 300))
+  await panelShot(join(out, `historico-obras-painel-${width}.png`), useful)
 }
 await browser.close()
 console.log(`prints em ${label}/`)

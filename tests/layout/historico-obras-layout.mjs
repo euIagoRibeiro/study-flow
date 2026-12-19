@@ -5,7 +5,8 @@
 //  - posição: o gatilho de Obras fica abaixo da Frequência; abaixo de 640, numa linha própria abaixo do de Tags; de 640 em diante,
 //    ao lado dele, cada um com no máximo metade da linha; a faixa de filtros tem a MESMA altura em todos os estados fechados;
 //  - alvos: Obras, Tags e Frequência com ≥ 44 px cada (elementFromPoint), sem um invadir o outro; linhas do painel ≥ 44 px;
-//  - nada passa da coluna nem da tela; o título longo quebra no painel e é cortado no gatilho (numa linha só);
+//  - nada passa da coluna (a folha, abaixo de 640, da janela) nem da tela; o título longo quebra no painel e é cortado no gatilho
+//    (numa linha só); a faixa não muda de altura com o painel aberto (ele flutua; o gatilho se mede antes de abrir);
 //  - anel de foco do gatilho e do "Pronto"; contraste do chip ativo (≥ 3 com a página, texto ≥ 4,5, as cores do chip de Período),
 //    da dica, do status, do tipo e da linha "N registros em N dias" (≥ 4,5).
 // Imprime a largura dos blocos de Tags e Obras e da linha (claro) para o relatório. HOL_SO_320=1: só 320 e sem folha (mutações).
@@ -143,8 +144,9 @@ const measure = (page) => page.evaluate(`(() => {
 
 const measurePanel = (page) => page.evaluate(`(() => {
   ${helpers}
-  const fs = document.querySelector('fieldset[id]')
+  const fs = document.querySelector('[data-filter-panel]')
   if (!fs) return { found: false }
+  const sheet = fs.dataset.filterPanel === 'folha'
   const vw = document.documentElement.clientWidth
   const column = document.querySelector('main').getBoundingClientRect()
   const fr = fs.getBoundingClientRect()
@@ -158,7 +160,8 @@ const measurePanel = (page) => page.evaluate(`(() => {
     shortLabels: labels.filter((l) => l.getBoundingClientRect().height < 44 - 0.5).map((l) => l.textContent.trim().slice(0, 30)),
     labelHits: labels.filter((l) => { l.scrollIntoView({ block: 'center' }); const q = l.getBoundingClientRect(); const h = document.elementFromPoint(q.left + Math.min(30, q.width / 2), q.top + q.height / 2); return !(h && l.contains(h)) }).map((l) => l.textContent.trim().slice(0, 30)),
     pronto: pronto ? pronto.getBoundingClientRect().height : 0,
-    inside: fr.left >= column.left - 0.5 && fr.right <= column.right + 0.5 && fr.right <= vw + 0.5,
+    // A folha ocupa a largura da janela (até 576 px); o popover fica na coluna
+    inside: sheet ? fr.left >= -0.5 && fr.right <= vw + 0.5 : fr.left >= column.left - 0.5 && fr.right <= column.right + 0.5 && fr.right <= vw + 0.5,
     labelsInside: labels.every((l) => l.getBoundingClientRect().right <= fr.right + 0.5),
     longRowInside: !!longRow && longRow.getBoundingClientRect().right <= fr.right + 0.5 && (() => { const sp = longRow.querySelector('span'); return sp.getBoundingClientRect().height > parseFloat(getComputedStyle(sp).lineHeight) * 1.5 })(),
     overflowX: document.documentElement.scrollWidth - vw,
@@ -212,7 +215,7 @@ try {
     req.continue()
   })
 
-  const enter = async (state, width) => {
+  const enter = async (state, width, withPanel = true) => {
     await page.setViewport({ width, height: 1100 })
     await page.goto(`${APP}/historico${state.query}`, { waitUntil: 'networkidle0' })
     await page.waitForSelector('button[aria-label^="Obras:"]')
@@ -220,12 +223,17 @@ try {
       await page.select('select[aria-label="Frequência"]', state.frequency)
       await page.waitForFunction(() => document.querySelector('select[aria-label="Frequência"]').parentElement.className.includes('bg-tinta'))
     }
-    if (state.panel) {
-      await page.evaluate(() => document.querySelector('button[aria-label^="Obras:"]').click())
-      await page.waitForSelector('fieldset[id]')
-    }
     await page.evaluate(() => { document.activeElement?.blur(); window.scrollTo(0, 0) })
+    if (state.panel && withPanel) await openPanel()
     await pause(120)
+  }
+  // O painel flutua (folha abaixo de 640, popover a partir dele); com a folha aberta o gatilho fica inerte, então o gatilho se
+  // mede antes de abrir
+  const openPanel = async () => {
+    await page.evaluate(() => document.querySelector('button[aria-label^="Obras:"]').click())
+    await page.waitForSelector('[data-filter-panel]')
+    await page.evaluate(() => document.activeElement?.blur())
+    await pause(250)
   }
 
   for (const scheme of ['light', 'dark']) {
@@ -234,7 +242,7 @@ try {
       const strips = {}
       for (const [name, state] of Object.entries(STATES)) {
         const t = `${scheme} ${width} ${name}`
-        await enter(state, width)
+        await enter(state, width, false)
         const m = await measure(page)
         check(m.found, `${t}: gatilhos de Obras e Tags ou seletor de Frequência não encontrados`)
         if (!m.found) continue
@@ -274,6 +282,9 @@ try {
         await page.evaluate(() => document.activeElement?.blur())
 
         if (state.panel) {
+          await openPanel()
+          const stripOpen = await page.evaluate(() => document.querySelector('button[aria-label^="Obras:"]').closest('.border-b').getBoundingClientRect().height)
+          check(Math.abs(stripOpen - m.stripH) < 0.6, `${t}: a faixa mudou de altura com o painel aberto (${m.stripH} → ${stripOpen})`)
           const p = await measurePanel(page)
           check(p.found && p.labels === 6, `${t}: painel com ${p.labels} linhas (esperado 6)`)
           if (!p.found) continue
@@ -283,7 +294,7 @@ try {
           check(p.inside && p.labelsInside && p.longRowInside, `${t}: o painel ou uma linha passa da coluna, ou o título longo não quebrou (painel ${p.inside}, linhas ${p.labelsInside}, longo ${p.longRowInside})`)
           check(p.overflowX <= 0, `${t}: rolagem lateral de ${p.overflowX} px com o painel aberto`)
           for (const [k, v] of Object.entries(p.contrast)) check(v >= 4.5, `${t}: contraste ${k} ${v.toFixed(2)} (esperado ≥ 4,5)`)
-          const r = await focusRing(page, `[...document.querySelectorAll('fieldset button')].find((b) => b.textContent.trim() === 'Pronto')`)
+          const r = await focusRing(page, `[...document.querySelectorAll('[data-filter-panel] button')].find((b) => b.textContent.trim() === 'Pronto')`)
           check(r.focused && r.style !== 'none' && r.width >= 2 && r.inside, `${t}: anel de foco do "Pronto" ${JSON.stringify(r)}`)
           await page.evaluate(() => document.activeElement?.blur())
         }
@@ -302,7 +313,9 @@ try {
         const box = await page.evaluate(() => {
           const main = document.querySelector('main').getBoundingClientRect()
           const strip = document.querySelector('button[aria-label^="Obras:"]').closest('.border-b').getBoundingClientRect()
-          const panel = document.querySelector('fieldset[id]')?.getBoundingClientRect()
+          const el = document.querySelector('[data-filter-panel]')
+          if (el?.dataset.filterPanel === 'folha') return { x: 0, y: 0, width: document.documentElement.clientWidth, height: innerHeight }
+          const panel = el?.getBoundingClientRect()
           const bottom = Math.min(main.bottom, (panel ? panel.bottom : strip.bottom) + 220)
           return { x: Math.max(0, main.left - 8), y: Math.max(0, strip.top - 60), width: Math.min(main.width + 16, document.documentElement.clientWidth), height: bottom - Math.max(0, strip.top - 60) }
         })

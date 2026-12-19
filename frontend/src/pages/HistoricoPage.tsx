@@ -158,6 +158,7 @@ function HistoricoPage(props: {
     open: tagsOpen,
     setOpen: setTagsOpen,
     close: closeTags,
+    dismiss: dismissTags,
     trigger: tagsTrigger,
     panelId: tagsPanelId,
   } = useFilterMenu()
@@ -165,6 +166,7 @@ function HistoricoPage(props: {
     open: worksOpen,
     setOpen: setWorksOpen,
     close: closeWorks,
+    dismiss: dismissWorks,
     trigger: worksTrigger,
     panelId: worksPanelId,
   } = useFilterMenu()
@@ -303,9 +305,11 @@ function HistoricoPage(props: {
 
   return (
     <div className="flex flex-col gap-6">
+      {/* relative: referência do popover. O z-[15] (abaixo do topo fixo, acima dos cartões) só com um painel aberto:
+          fechado, a faixa não vira contexto de empilhamento (mudava 1 nível de cor na borda do botão do calendário) */}
       <div
         ref={filtersRef}
-        className="flex flex-col gap-1.5 border-b border-linha pb-3.5"
+        className={`relative flex flex-col gap-1.5 border-b border-linha pb-3.5 ${tagsOpen || worksOpen ? 'z-[15]' : ''}`}
       >
         <FilterChips
           label="Período"
@@ -400,6 +404,28 @@ function HistoricoPage(props: {
                 onClose={closeTags}
               />
             )}
+            {tagsOpen && (
+              <FilterPanel
+                id={tagsPanelId}
+                legend="Tags"
+                hint="Cada tag inclui as subtags. Aparece o que estiver em qualquer uma."
+                clearLabel="Limpar tags"
+                showClear={chosenTags.length > 0}
+                onClear={() => changeChoice('tags', [])}
+                anchor={tagsTrigger}
+                onClose={closeTags}
+                onDismiss={dismissTags}
+              >
+                <TagFilter
+                  tags={props.tags}
+                  parentOf={parentOf}
+                  chosen={chosenTags}
+                  onChange={(ids) => changeChoice('tags', ids)}
+                  expanded={expandedTags}
+                  onExpandedChange={setExpandedTags}
+                />
+              </FilterPanel>
+            )}
             {works.length > 0 && (
               <FilterTrigger
                 kind="work"
@@ -428,46 +454,28 @@ function HistoricoPage(props: {
                 onClose={closeWorks}
               />
             )}
+            {worksOpen && (
+              <FilterPanel
+                id={worksPanelId}
+                legend="Obras"
+                hint="Aparece o que estiver em qualquer uma."
+                clearLabel="Limpar obras"
+                showClear={chosenWorks.length > 0}
+                onClear={() => changeChoice('obras', [])}
+                anchor={worksTrigger}
+                onClose={closeWorks}
+                onDismiss={dismissWorks}
+              >
+                <WorkFilter
+                  works={works}
+                  tags={props.tags}
+                  repeated={repeated}
+                  chosen={chosenWorks}
+                  onChange={(ids) => changeChoice('obras', ids)}
+                />
+              </FilterPanel>
+            )}
           </div>
-        )}
-        {tagsOpen && (
-          <FilterPanel
-            id={tagsPanelId}
-            legend="Tags"
-            hint="Cada tag inclui as subtags. Aparece o que estiver em qualquer uma."
-            clearLabel="Limpar tags"
-            showClear={chosenTags.length > 0}
-            onClear={() => changeChoice('tags', [])}
-            onClose={closeTags}
-          >
-            <TagFilter
-              tags={props.tags}
-              parentOf={parentOf}
-              chosen={chosenTags}
-              onChange={(ids) => changeChoice('tags', ids)}
-              expanded={expandedTags}
-              onExpandedChange={setExpandedTags}
-            />
-          </FilterPanel>
-        )}
-        {worksOpen && (
-          <FilterPanel
-            id={worksPanelId}
-            legend="Obras"
-            hint="Aparece o que estiver em qualquer uma."
-            clearLabel="Limpar obras"
-            showClear={chosenWorks.length > 0}
-            onClear={() => changeChoice('obras', [])}
-            onClose={closeWorks}
-          >
-            <WorkFilter
-              works={works}
-              tags={props.tags}
-              repeated={repeated}
-              chosen={chosenWorks}
-              onChange={(ids) => changeChoice('obras', ids)}
-            />
-          </FilterPanel>
         )}
       </div>
       {filtered.length === 0 ? (

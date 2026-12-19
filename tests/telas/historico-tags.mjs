@@ -4,7 +4,8 @@
 // nível 3 sem o 2), OU entre as tags, marcar a pai tira a filha ("· incluída"), URL com replace, E com Frequência, Período e
 // ?dia=, "Limpar" do dia e chip de Período mantêm as tags, id inexistente ignorado, linha "N registros em N dias" = cabeçalhos
 // de dia da lista, lista vazia com as tags e "Ver tudo", calendário (marcadores e texto vazio), Escape/Pronto devolvem o
-// foco, nada de tags no localStorage.
+// foco, nada de tags no localStorage. Em 390 o painel é a folha (dialog modal); o Escape com o foco no gatilho (F0) se confere em
+// 1280, com o popover: com a folha aberta o gatilho fica inerte.
 // Uso: node --env-file=backend/.env tests/telas/historico-tags.mjs
 import { API, APP, CHROME } from '../config.mjs'
 import { apiFetch, launch } from '../sessao.mjs'
@@ -132,6 +133,8 @@ try {
   await toggleTrigger()
   s = await state()
   check('abrir: aria-expanded e aria-controls apontam o painel', s.expanded === 'true' && s.panel)
+  const mode = await page.evaluate(() => { const p = document.querySelector('[data-filter-panel]'); return p ? `${p.dataset.filterPanel} ${p.matches(':modal')}` : null })
+  check('em 390, o painel é a folha modal', mode === 'folha true', mode)
   const hint = await page.evaluate(() => document.querySelector('fieldset p')?.textContent.trim())
   check('dica do painel', hint === 'Cada tag inclui as subtags. Aparece o que estiver em qualquer uma.', hint)
   let r = await rows()
@@ -188,8 +191,12 @@ try {
   let focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
   s = await state()
   check('Escape fecha e o foco volta ao gatilho', !s.panel && s.expanded === 'false' && focus?.startsWith('Tags:'), `${focus}`)
-  // Escape com o foco NO GATILHO (o padrão do seletor do Registrar): fecha; com o painel fechado, não abre
+  // Escape com o foco NO GATILHO (o padrão do seletor do Registrar): fecha; com o painel fechado, não abre. Em 1280 (popover): com
+  // a folha aberta o gatilho está inerte
+  await page.setViewport({ width: 1280, height: 900 })
+  await pause(150)
   await toggleTrigger()
+  check('em 1280, o painel é o popover', (await page.evaluate(() => document.querySelector('[data-filter-panel]')?.dataset.filterPanel)) === 'popover')
   await page.focus('button[aria-label^="Tags:"]')
   await page.keyboard.press('Escape')
   await pause(60)
@@ -199,18 +206,20 @@ try {
   await page.keyboard.press('Escape')
   await pause(60)
   s = await state()
-  check('Escape no gatilho com o painel fechado não abre', !s.panel && s.expanded === 'false' && (await page.evaluate(() => !document.querySelector('fieldset[id]'))), String(s.expanded))
+  check('Escape no gatilho com o painel fechado não abre', !s.panel && s.expanded === 'false' && (await page.evaluate(() => !document.querySelector('[data-filter-panel]'))), String(s.expanded))
+  await page.setViewport({ width: 390, height: 900 })
+  await pause(150)
   await toggleTrigger()
-  await page.evaluate(() => [...document.querySelectorAll('fieldset button')].find((b) => b.textContent.trim() === 'Pronto').click())
+  await page.evaluate(() => [...document.querySelectorAll('[data-filter-panel] button')].find((b) => b.textContent.trim() === 'Pronto').click())
   await pause(60)
   focus = await page.evaluate(() => document.activeElement?.getAttribute('aria-label'))
   check('"Pronto" fecha e o foco volta ao gatilho', !(await state()).panel && focus?.startsWith('Tags:'), `${focus}`)
   await toggleTrigger()
-  await page.evaluate(() => [...document.querySelectorAll('fieldset button')].find((b) => b.textContent.trim() === 'Limpar tags').click())
+  await page.evaluate(() => [...document.querySelectorAll('[data-filter-panel] button')].find((b) => b.textContent.trim() === 'Limpar tags').click())
   await pause(80)
   s = await state()
   check('"Limpar tags" tira o ?tags= e a lista volta inteira', !s.where.includes('tags=') && s.titles === titlesOf(...RECORDS.map((x) => x.title)), s.where)
-  const hasClear = await page.evaluate(() => [...document.querySelectorAll('fieldset button')].some((b) => b.textContent.trim() === 'Limpar tags'))
+  const hasClear = await page.evaluate(() => [...document.querySelectorAll('[data-filter-panel] button')].some((b) => b.textContent.trim() === 'Limpar tags'))
   check('sem tag escolhida, não há "Limpar tags"', !hasClear)
 
   // ---------- 7. E com Frequência, Período e ?dia=
