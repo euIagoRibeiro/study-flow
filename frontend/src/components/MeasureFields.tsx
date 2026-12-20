@@ -89,7 +89,7 @@ export function MeasureWarning(props: { text: string | undefined }) {
   return (
     <p
       role="status"
-      className="rounded-xl bg-tinta/[0.07] px-3 py-2.5 font-texto text-sm"
+      className="rounded-controle bg-tinta/[0.07] px-3 py-2.5 font-texto text-sm"
     >
       {props.text}
     </p>

@@ -508,7 +508,7 @@ function ExecutePage(props: {
     if (!task?.active) {
       return (
         <li key={work.id}>
-          <div className="flex min-h-11 flex-col items-start gap-0.5 rounded-xl border border-linha bg-superficie px-3 py-2 text-base">
+          <div className="flex min-h-11 flex-col items-start gap-0.5 rounded-controle border border-linha bg-superficie px-3 py-2 text-base">
             {lines}
             <span className="font-texto text-meta text-tinta-suave">
               A tarefa padrão desta obra está arquivada.
@@ -717,7 +717,7 @@ function ExecutePage(props: {
         <button
           type="button"
           onClick={backToTasks}
-          className={`-mt-2 mb-1 inline-flex min-h-11 items-center rounded-md text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
+          className={`-mt-2 mb-1 inline-flex min-h-11 items-center rounded-texto text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
         >
           ← Tarefas
         </button>
@@ -787,7 +787,7 @@ function ExecutePage(props: {
       ) : (
         <>
           {runningElsewhere ? (
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-andamento/[0.13] px-4 py-3 text-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-cartao bg-andamento/[0.13] px-4 py-3 text-sm">
               <p className="inline-flex items-center gap-2">
                 <span className="h-2 w-2 shrink-0 animate-pulsa rounded-full bg-andamento" />
                 <span>

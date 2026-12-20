@@ -14,7 +14,7 @@ import type { LoadStatus } from '../types'
 // Um só <nav>: no celular vira barra fixa embaixo (ícone + texto, alcance do
 // polegar); a partir de sm, fica no topo como pílulas só de texto
 function navLinkClass({ isActive }: { isActive: boolean }) {
-  const base = `flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-xs font-medium sm:relative sm:h-10 sm:flex-row sm:rounded-full sm:px-3.5 sm:py-0 sm:text-sm sm:after:absolute sm:after:inset-x-0 sm:after:-inset-y-0.5 ${focusRing}`
+  const base = `flex flex-col items-center gap-0.5 rounded-controle py-1.5 text-xs font-medium sm:relative sm:h-10 sm:flex-row sm:rounded-full sm:px-3.5 sm:py-0 sm:text-sm sm:after:absolute sm:after:inset-x-0 sm:after:-inset-y-0.5 ${focusRing}`
   // Sobre vidro (barra no celular, topo no desktop) o texto é sempre
   // `tinta`: o ativo se destaca pelo negrito/pílula, não pela cor dos outros
   return isActive
@@ -64,7 +64,7 @@ function Layout(props: {
           <h1 className="mr-auto font-titulo text-xl font-bold tracking-tight">
             <Link
               to="/"
-              className={`relative rounded-md after:absolute after:inset-x-0 after:-inset-y-[9px] ${focusRing}`}
+              className={`relative rounded-texto after:absolute after:inset-x-0 after:-inset-y-[9px] ${focusRing}`}
             >
               StudyFlow
             </Link>
@@ -77,7 +77,7 @@ function Layout(props: {
             // Uma cor por estado (somar classes de cor no mesmo nível deixa o
             // resultado depender da ordem do CSS gerado)
             className={({ isActive }) =>
-              `flex h-11 w-11 shrink-0 items-center justify-center rounded-xl ${focusRing} ${
+              `flex h-11 w-11 shrink-0 items-center justify-center rounded-controle ${focusRing} ${
                 isActive
                   ? 'bg-tinta/[0.09] text-tinta'
                   : 'text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta sm:text-tinta'
@@ -103,7 +103,7 @@ function Layout(props: {
         {props.saveError && (
           <div
             role="alert"
-            className="mb-4 flex items-start justify-between gap-3 rounded-xl border border-alerta/40 bg-alerta/[0.08] px-4 py-3 text-sm"
+            className="mb-4 flex items-start justify-between gap-3 rounded-cartao border border-alerta/40 bg-alerta/[0.08] px-4 py-3 text-sm"
           >
             <p className="font-semibold text-alerta">{props.saveError}</p>
             <button
@@ -124,7 +124,7 @@ function Layout(props: {
           {props.status === 'error' && (
             <div
               role="alert"
-              className="flex flex-col items-start gap-3 rounded-xl border border-alerta/40 bg-alerta/[0.08] px-4 py-4"
+              className="flex flex-col items-start gap-3 rounded-cartao border border-alerta/40 bg-alerta/[0.08] px-4 py-4"
             >
               <p className="font-semibold text-alerta">
                 Não foi possível conectar ao servidor.

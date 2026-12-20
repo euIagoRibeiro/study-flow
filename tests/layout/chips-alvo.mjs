@@ -143,7 +143,8 @@ const SMALL = [
   { screen: 'Tags', path: '/tags', controls: [
     { name: '"Mostrar arquivadas"', height: 20, count: 1, find: { sel: 'label', text: '^Mostrar arquivadas$' } },
     { name: '"N arquivado(s)"', height: 32, count: 1, find: { sel: 'main button', text: '^\\d+ arquivados?$' } },
-    { name: '▸ do nome da tag', height: 44, count: 3, atLeast: true, find: { sel: 'main button[aria-label^="Subtags de"]', text: '.' } },
+    // inset 8: o canto arredondado (rounded-texto, 8 px) conta no elementFromPoint; a 3 px da borda o arco come 1 px em cima e embaixo
+    { name: '▸ do nome da tag', height: 44, count: 3, atLeast: true, find: { sel: 'main button[aria-label^="Subtags de"]', text: '.', inset: 8 } },
     // A linha "Seleção:" logo abaixo subia 6 px (-mt-1.5) e o ⋯ dela cobria o pé do ⋯ da tag. inset 12: o canto arredondado (12 px)
     // conta no elementFromPoint; a 3 px da borda o arco já come ~4 px em cima e embaixo
     { name: '⋯ da tag', height: 44, count: 3, atLeast: true, find: { sel: 'main button[aria-label^="Mais ações de "]', text: '', inset: 12 } },

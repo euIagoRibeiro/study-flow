@@ -40,7 +40,7 @@ function DurationField(props: {
             flushSync(() => setOpen(true))
             input.current?.focus()
           }}
-          className={`inline-flex min-h-11 items-center rounded-md text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
+          className={`inline-flex min-h-11 items-center rounded-texto text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
         >
           + Durou… (esta sessão)
         </button>

@@ -83,7 +83,7 @@ function TagFilter(props: {
                     : [...expanded, tag.id],
                 )
               }
-              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-xl text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`}
+              className={`inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-controle text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`}
             >
               <ChevronDownIcon
                 className={`h-5 w-5 ${shown ? '' : '-rotate-90'}`}

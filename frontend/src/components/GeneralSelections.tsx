@@ -22,7 +22,7 @@ function GeneralSelections(props: {
         Valem em todos os registros, com ou sem tag.
       </p>
       {props.selections.length > 0 && (
-        <ul className="flex flex-col rounded-[14px] border border-linha bg-superficie py-1.5 pl-3.5">
+        <ul className="flex flex-col rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5">
           {props.selections.map((selection) => (
             <li key={selection.id}>
               {props.formFor(selection) ?? (
@@ -44,14 +44,14 @@ function GeneralSelections(props: {
         </ul>
       )}
       {props.newForm ? (
-        <div className="rounded-[14px] border border-linha bg-superficie py-1.5 pl-3.5">
+        <div className="rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5">
           {props.newForm}
         </div>
       ) : (
         <button
           type="button"
           onClick={props.onNew}
-          className={`flex h-13 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-tinta-suave/55 font-semibold text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`}
+          className={`flex h-13 w-full items-center justify-center gap-2 rounded-cartao border-[1.5px] border-dashed border-tinta-suave/55 font-semibold text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`}
         >
           <PlusIcon />
           Nova seleção geral

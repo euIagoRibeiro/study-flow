@@ -163,7 +163,7 @@ function TaskListPage(props: {
         <button
           type="button"
           onClick={() => setCreating(true)}
-          className={`flex h-13 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-tinta-suave/55 font-semibold text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`}
+          className={`flex h-13 w-full items-center justify-center gap-2 rounded-cartao border-[1.5px] border-dashed border-tinta-suave/55 font-semibold text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`}
         >
           <PlusIcon />
           Nova tarefa

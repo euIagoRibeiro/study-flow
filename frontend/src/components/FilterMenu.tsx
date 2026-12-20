@@ -122,7 +122,7 @@ function Choices(props: PanelProps & { pad: string; footPad: string }) {
           <button
             type="button"
             onClick={props.onClear}
-            className={`inline-flex min-h-11 items-center rounded-md px-1 font-interface text-sm font-medium text-tinta underline decoration-dotted underline-offset-2 ${focusRing}`}
+            className={`inline-flex min-h-11 items-center rounded-texto px-1 font-interface text-sm font-medium text-tinta underline decoration-dotted underline-offset-2 ${focusRing}`}
           >
             {props.clearLabel}
           </button>
@@ -195,7 +195,7 @@ function Sheet(props: PanelProps) {
         if (event.target === event.currentTarget) props.onClose()
       }}
       onKeyDown={trapTab}
-      className="inset-x-0 top-auto bottom-0 mx-auto mb-0 max-h-[85dvh] w-full max-w-xl animate-folha flex-col overflow-hidden rounded-t-2xl border-0 bg-superficie p-0 text-tinta backdrop:animate-folha-fundo backdrop:bg-black/40 open:flex"
+      className="inset-x-0 top-auto bottom-0 mx-auto mb-0 max-h-[85dvh] w-full max-w-xl animate-folha flex-col overflow-hidden rounded-t-cartao border-0 bg-superficie p-0 text-tinta backdrop:animate-folha-fundo backdrop:bg-black/40 open:flex"
     >
       <div className="flex min-h-0 flex-1 flex-col">
         <div
@@ -289,7 +289,7 @@ function Popover(props: PanelProps) {
       ref={ref}
       id={props.id}
       data-filter-panel="popover"
-      className="absolute z-20 flex w-[22rem] max-w-full flex-col overflow-hidden rounded-xl border border-linha bg-superficie text-tinta shadow-lg shadow-black/10"
+      className="absolute z-20 flex w-[22rem] max-w-full flex-col overflow-hidden rounded-cartao border border-linha bg-superficie text-tinta shadow-lg shadow-black/10"
       onKeyDown={(event) => {
         if (event.key === 'Escape') {
           event.preventDefault()

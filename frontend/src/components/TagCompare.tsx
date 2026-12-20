@@ -26,8 +26,8 @@ const MAX_RESULTS = 8
 
 // Chip da tag escolhida: o caminho quebra linha; o "×" é um botão próprio
 const chosenChipClass =
-  'inline-flex max-w-full items-center gap-1.5 rounded-xl bg-tinta/[0.07] pl-2.5 font-dados text-xs/[1.35] font-medium text-tinta'
-const removeButtonClass = `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-xl text-base text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`
+  'inline-flex max-w-full items-center gap-1.5 rounded-controle bg-tinta/[0.07] pl-2.5 font-dados text-xs/[1.35] font-medium text-tinta'
+const removeButtonClass = `inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-controle text-base text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`
 
 type Times = {
   items: { tagId: string; seconds: number }[]
@@ -190,7 +190,7 @@ function TagCompare(props: {
           ) : !data ? (
             <div
               role="alert"
-              className="flex flex-col items-start gap-3 rounded-xl border border-alerta/40 bg-alerta/[0.08] px-4 py-4"
+              className="flex flex-col items-start gap-3 rounded-cartao border border-alerta/40 bg-alerta/[0.08] px-4 py-4"
             >
               <p className="font-semibold text-alerta">
                 Não foi possível carregar a comparação.

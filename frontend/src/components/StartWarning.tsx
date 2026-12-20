@@ -29,12 +29,12 @@ function StartWarning(props: {
           props.onBack()
         }
       }}
-      className="flex flex-col gap-3 rounded-xl border border-linha bg-superficie px-4 py-4"
+      className="flex flex-col gap-3 rounded-cartao border border-linha bg-superficie px-4 py-4"
     >
       <h3
         ref={title}
         tabIndex={-1}
-        className={`font-titulo text-base font-semibold rounded-md ${focusRing}`}
+        className={`font-titulo text-base font-semibold rounded-texto ${focusRing}`}
       >
         Isto não vai para o cronômetro
       </h3>
@@ -61,7 +61,7 @@ function StartWarning(props: {
       <button
         type="button"
         onClick={props.onBack}
-        className={`inline-flex min-h-11 w-full items-center justify-center rounded-xl text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
+        className={`inline-flex min-h-11 w-full items-center justify-center rounded-controle text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
       >
         Voltar
       </button>

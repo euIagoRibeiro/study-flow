@@ -106,9 +106,12 @@ try {
       texts.push(...range.getClientRects())
     }
     const focusables = [...area.querySelectorAll('input:not([tabindex="-1"]), button')].map((e) => e.getBoundingClientRect())
-    // Sem cartão (acordando): o próprio main
-    const card = (scope === 'main' ? (area.querySelector('.rounded-\\[14px\\], [role="alert"]') ?? area) : area).getBoundingClientRect()
+    // Sem cartão (acordando): o próprio main. cardFound diz se o cartão (ou o aviso) foi achado: a checagem exige que só o
+    // "acordando" fique sem, para a medida não cair em silêncio no main quando o seletor deixa de achar o cartão
+    const found = scope === 'main' ? area.querySelector('.rounded-cartao, [role="alert"]') : area
+    const card = (found ?? area).getBoundingClientRect()
     return {
+      cardFound: !!found,
       scroll: document.documentElement.scrollWidth - useful,
       texts: texts.length,
       textOut: Math.max(0, ...texts.map((t) => Math.max(t.right - useful, -t.left))),
@@ -130,6 +133,7 @@ try {
       check(`${tag}: "${text}" na tela, com ${m.texts} textos medidos`, shown && m.texts >= 2, `${shown} ${m.texts}`)
       check(`${tag}: sem rolagem lateral`, m.scroll <= 0, `${m.scroll}px`)
       check(`${tag}: textos dentro da tela`, m.textOut <= 0.5, `${m.textOut}px`)
+      check(`${tag}: ${name === 'acordando' ? 'sem cartão (mede o main)' : 'cartão achado'}`, m.cardFound === (name !== 'acordando'), `${m.cardFound}`)
       check(`${tag}: cartão dentro da largura`, m.cardOut !== null && m.cardOut <= 0.5, `${m.cardOut}`)
       // Enquanto acorda não há o que focar; nos outros, folga de todo focável
       check(`${tag}: folga do foco ≥ 4px`, name === 'acordando' ? m.focusables === 0 : m.focusables > 0 && m.focusMargin >= 4, `${m.focusables} focáveis, ${m.focusMargin}px`)
@@ -186,8 +190,8 @@ try {
       console.log(`contraste ${scheme}, ${state}, "${finder}": ${c.best.toFixed(2)}`)
     }
   }
-  // Total fixo: estados × larguras × 5 (+1 com campo e botão) + 12 de contraste
-  const expected = 7 * 7 * 5 + 5 * 7 + 12
+  // Total fixo: estados × larguras × 6 (+1 com campo e botão) + 12 de contraste
+  const expected = 7 * 7 * 6 + 5 * 7 + 12
   check(`checagens feitas = ${expected}`, results.length === expected, String(results.length))
 } catch (err) {
   check(`bateria sem erro inesperado: ${err.message}`, false)

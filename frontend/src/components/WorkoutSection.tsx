@@ -308,12 +308,12 @@ function WorkoutSection(props: {
                 <li
                   key={item.exerciseId}
                   aria-label={name}
-                  className="flex items-center gap-1 rounded-[14px] border border-linha bg-superficie pl-1"
+                  className="flex items-center gap-1 rounded-cartao border border-linha bg-superficie pl-1"
                 >
                   <button
                     type="button"
                     onClick={() => open(item.exerciseId)}
-                    className={`flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-xl px-3 py-2 text-left ${textButtonClass}`}
+                    className={`flex min-w-0 flex-1 flex-col items-start gap-0.5 rounded-controle px-3 py-2 text-left ${textButtonClass}`}
                   >
                     <span className="text-conteudo break-words">{name}</span>
                     <span className="font-dados text-meta text-tinta-suave">
@@ -391,7 +391,7 @@ function WorkoutSection(props: {
                               error: '',
                             })
                           }
-                          className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-1 text-left font-dados tabular-nums hover:bg-tinta/[0.04] ${textButtonClass}`}
+                          className={`flex min-h-11 w-full items-center gap-3 rounded-texto px-1 text-left font-dados tabular-nums hover:bg-tinta/[0.04] ${textButtonClass}`}
                         >
                           <span className="w-5 text-right text-meta text-tinta-suave">
                             {index + 1}
@@ -445,7 +445,7 @@ function WorkoutSection(props: {
         Exercício
       </button>
       {picking && confirming !== null && (
-        <div className="flex flex-col gap-3 rounded-[14px] border border-linha bg-superficie px-4 py-3.5">
+        <div className="flex flex-col gap-3 rounded-cartao border border-linha bg-superficie px-4 py-3.5">
           <p className="text-sm break-words">
             Criar o exercício "{confirming}"? O equipamento faz parte do nome
             (com barra, com halteres).

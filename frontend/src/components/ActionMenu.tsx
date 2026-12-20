@@ -71,7 +71,7 @@ function ActionMenu(props: {
         <div
           role="menu"
           aria-label={props.label}
-          className="absolute top-11 right-0 z-20 min-w-52 rounded-xl border border-vidro-fio p-1.5 shadow-lg shadow-black/10 vidro"
+          className="absolute top-11 right-0 z-20 min-w-52 rounded-cartao border border-vidro-fio p-1.5 shadow-lg shadow-black/10 vidro"
         >
           {props.actions.map((action) =>
             action.disabled ? (
@@ -84,7 +84,7 @@ function ActionMenu(props: {
                 type="button"
                 role="menuitem"
                 aria-disabled="true"
-                className={`flex w-full cursor-not-allowed items-start gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm ${focusRing}`}
+                className={`flex w-full cursor-not-allowed items-start gap-2.5 rounded-texto px-3 py-2.5 text-left text-sm ${focusRing}`}
               >
                 <span className="text-tinta">
                   <LockIcon />
@@ -107,7 +107,7 @@ function ActionMenu(props: {
                   setOpen(false)
                   action.onSelect()
                 }}
-                className={`flex w-full ${action.hint ? 'items-start' : 'items-center whitespace-nowrap'} gap-2.5 rounded-lg px-3 py-2.5 text-left text-sm hover:bg-tinta/[0.07] ${focusRing}`}
+                className={`flex w-full ${action.hint ? 'items-start' : 'items-center whitespace-nowrap'} gap-2.5 rounded-texto px-3 py-2.5 text-left text-sm hover:bg-tinta/[0.07] ${focusRing}`}
               >
                 {/* Sobre vidro, ícone também em `tinta` */}
                 <span className="text-tinta">{action.icon}</span>

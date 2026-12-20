@@ -22,7 +22,7 @@ function UndoNotice(props: {
   }, [remaining, onExpire])
 
   return (
-    <div className="flex items-center justify-between gap-3 rounded-xl bg-tinta/[0.07] px-4 py-3">
+    <div className="flex items-center justify-between gap-3 rounded-cartao bg-tinta/[0.07] px-4 py-3">
       <p className="font-semibold">Finalizado.</p>
       <button type="button" onClick={onUndo} className={secondaryButtonClass}>
         Desfazer

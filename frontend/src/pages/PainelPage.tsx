@@ -260,7 +260,7 @@ function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
         ) : !data ? (
           <div
             role="alert"
-            className="flex flex-col items-start gap-3 rounded-xl border border-alerta/40 bg-alerta/[0.08] px-4 py-4"
+            className="flex flex-col items-start gap-3 rounded-cartao border border-alerta/40 bg-alerta/[0.08] px-4 py-4"
           >
             <p className="font-semibold text-alerta">
               Não foi possível carregar o painel.
@@ -297,7 +297,7 @@ function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
             )}
             {comparisonLine}
             {data.context.running.length > 0 && (
-              <p className="inline-flex items-start gap-2 rounded-xl bg-andamento/[0.13] px-4 py-3 text-sm">
+              <p className="inline-flex items-start gap-2 rounded-cartao bg-andamento/[0.13] px-4 py-3 text-sm">
                 <span className="mt-1.5 h-2 w-2 shrink-0 animate-pulsa rounded-full bg-andamento" />
                 <span>
                   {data.context.running.length === 1
@@ -381,7 +381,7 @@ function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
             {contextTag && (
               <section
                 aria-label={`Em ${contextTag.name}`}
-                className="flex flex-col gap-3 rounded-[14px] border border-linha bg-superficie px-4 py-3.5"
+                className="flex flex-col gap-3 rounded-cartao border border-linha bg-superficie px-4 py-3.5"
               >
                 <div className="flex items-baseline justify-between gap-3">
                   <h3 className="min-w-0 font-titulo text-base font-semibold break-words">

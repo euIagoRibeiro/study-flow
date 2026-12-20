@@ -63,7 +63,7 @@ const nameClass = {
 
 // Mesma superfície do cardClass, com menos respiro: as linhas já têm 44px
 const tagCardClass =
-  'rounded-[14px] border border-linha bg-superficie py-1.5 pl-3.5'
+  'rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5'
 
 function registros(count: number) {
   return count === 1 ? '1 registro' : `${count} registros`
@@ -537,7 +537,7 @@ function TagsPage(props: {
                     aria-expanded={isOpen}
                     aria-controls={listId}
                     aria-label={`Subtags de ${tag.name}`}
-                    className={`relative z-[1] flex min-h-11 min-w-0 items-center gap-1 rounded-md text-left ${nameStyle} ${focusRing}`}
+                    className={`relative z-[1] flex min-h-11 min-w-0 items-center gap-1 rounded-texto text-left ${nameStyle} ${focusRing}`}
                   >
                     {/* Span próprio: texto solto num flex não encolhe abaixo
                       da palavra, e a seta vazava do botão */}
@@ -639,7 +639,7 @@ function TagsPage(props: {
           onClick={() =>
             location.key === 'default' ? navigate('/') : navigate(-1)
           }
-          className={`-mt-2 mb-1 inline-flex min-h-11 items-center rounded-md text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
+          className={`-mt-2 mb-1 inline-flex min-h-11 items-center rounded-texto text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
         >
           ← Voltar
         </button>
@@ -666,7 +666,7 @@ function TagsPage(props: {
         <button
           type="button"
           onClick={() => setForm({ kind: 'root' })}
-          className={`flex h-13 w-full items-center justify-center gap-2 rounded-[14px] border-[1.5px] border-dashed border-tinta-suave/55 font-semibold text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`}
+          className={`flex h-13 w-full items-center justify-center gap-2 rounded-cartao border-[1.5px] border-dashed border-tinta-suave/55 font-semibold text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta ${focusRing}`}
         >
           <PlusIcon />
           Nova tag

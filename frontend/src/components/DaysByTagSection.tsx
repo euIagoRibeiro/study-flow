@@ -38,7 +38,7 @@ function DaysByTagSection(props: {
       ) : !days.data ? (
         <div
           role="alert"
-          className="flex flex-col items-start gap-3 rounded-xl border border-alerta/40 bg-alerta/[0.08] px-4 py-4"
+          className="flex flex-col items-start gap-3 rounded-cartao border border-alerta/40 bg-alerta/[0.08] px-4 py-4"
         >
           <p className="font-semibold text-alerta">
             Não foi possível carregar os dias por tag.

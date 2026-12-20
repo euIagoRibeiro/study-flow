@@ -359,7 +359,7 @@ function HistoricoPage(props: {
               type="button"
               aria-label="Limpar filtro do dia"
               onClick={clearDay}
-              className={`inline-flex min-h-11 items-center rounded-md px-1 font-interface text-sm font-medium text-tinta underline decoration-dotted underline-offset-2 ${focusRing}`}
+              className={`inline-flex min-h-11 items-center rounded-texto px-1 font-interface text-sm font-medium text-tinta underline decoration-dotted underline-offset-2 ${focusRing}`}
             >
               Limpar
             </button>

@@ -94,7 +94,7 @@ function TimerSessionChoices(props: {
           if (open) void props.drafts.flush(props.entry.id)
           setOpen(!open)
         }}
-        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-md text-left text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
+        className={`flex min-h-11 w-full items-center justify-between gap-2 rounded-texto text-left text-sm text-tinta-suave hover:text-tinta ${focusRing}`}
       >
         <span
           data-timer-choices-summary=""

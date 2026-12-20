@@ -107,7 +107,7 @@ function HistoryCalendar(props: {
   const empty = props.dayCounts.size === 0
   const prevOff = !canShiftMonth(shown, -1, bounds)
   const nextOff = !canShiftMonth(shown, 1, bounds)
-  const arrowClass = `flex h-11 w-11 items-center justify-center rounded-xl text-tinta hover:bg-tinta/[0.07] aria-disabled:cursor-default aria-disabled:text-tinta-suave aria-disabled:opacity-75 aria-disabled:hover:bg-transparent ${focusRing}`
+  const arrowClass = `flex h-11 w-11 items-center justify-center rounded-controle text-tinta hover:bg-tinta/[0.07] aria-disabled:cursor-default aria-disabled:text-tinta-suave aria-disabled:opacity-75 aria-disabled:hover:bg-transparent ${focusRing}`
 
   return (
     <div
@@ -117,7 +117,7 @@ function HistoryCalendar(props: {
           props.onClose()
         }
       }}
-      className="flex flex-col gap-1 py-1 sm:rounded-xl sm:border sm:border-linha sm:bg-superficie sm:p-3"
+      className="flex flex-col gap-1 py-1 sm:rounded-cartao sm:border sm:border-linha sm:bg-superficie sm:p-3"
     >
       <div className="flex items-center justify-between">
         <button
@@ -197,7 +197,7 @@ function HistoryCalendar(props: {
                     onClick={() => {
                       if (count > 0) props.onPick(cell.key)
                     }}
-                    className={`flex h-11 w-full flex-col items-center justify-center gap-0.5 rounded-lg font-interface text-sm ${focusRing} ${
+                    className={`flex h-11 w-full flex-col items-center justify-center gap-0.5 rounded-texto font-interface text-sm ${focusRing} ${
                       active
                         ? 'bg-tinta font-semibold text-papel'
                         : cell.inMonth
