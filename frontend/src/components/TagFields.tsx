@@ -73,7 +73,7 @@ function TagFields(props: {
         {props.manageLink !== false && (
           <Link
             to="/tags"
-            className={`text-meta whitespace-nowrap text-tinta-suave underline decoration-dotted underline-offset-2 hover:text-tinta ${focusRing}`}
+            className={`relative text-meta whitespace-nowrap text-tinta-suave underline decoration-dotted underline-offset-2 after:absolute after:inset-x-0 after:-top-3.5 after:-bottom-3 hover:text-tinta ${focusRing}`}
           >
             gerenciar tags
           </Link>

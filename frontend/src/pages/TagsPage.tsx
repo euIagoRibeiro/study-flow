@@ -528,14 +528,16 @@ function TagsPage(props: {
               <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                 {children.length > 0 ? (
                   // Nome + seta = um botão só (mesmo padrão do "2 sessões ⌄"):
-                  // alvo grande no celular, e o estado vai no aria-expanded
+                  // alvo grande no celular, e o estado vai no aria-expanded. Camada
+                  // própria (z-[1]): a linha "Medida:" sobe 6 px e cobria o pé do
+                  // alvo; o texto dela fora dessa faixa continua selecionável
                   <button
                     type="button"
                     onClick={() => toggle(tag.id)}
                     aria-expanded={isOpen}
                     aria-controls={listId}
                     aria-label={`Subtags de ${tag.name}`}
-                    className={`flex min-h-11 min-w-0 items-center gap-1 rounded-md text-left ${nameStyle} ${focusRing}`}
+                    className={`relative z-[1] flex min-h-11 min-w-0 items-center gap-1 rounded-md text-left ${nameStyle} ${focusRing}`}
                   >
                     {/* Span próprio: texto solto num flex não encolhe abaixo
                       da palavra, e a seta vazava do botão */}
@@ -671,7 +673,7 @@ function TagsPage(props: {
         </button>
       )}
       {props.tags.length > 0 && (
-        <label className="flex items-center gap-2 px-0.5 text-sm text-tinta-suave">
+        <label className="relative flex items-center gap-2 px-0.5 text-sm text-tinta-suave after:absolute after:inset-x-0 after:-top-2.5 after:-bottom-3.5">
           <input
             type="checkbox"
             checked={showArchived}

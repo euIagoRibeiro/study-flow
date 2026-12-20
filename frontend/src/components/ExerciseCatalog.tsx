@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { compareNames } from '../tags'
-import { chipClass, textButtonClass } from '../styles'
+import { chipClass, textButtonClass, touchAreaY44Text } from '../styles'
 import type { Exercise, ExerciseActions, TaskExecution } from '../types'
 import ActionMenu, { type MenuAction } from './ActionMenu'
 import {
@@ -138,7 +138,7 @@ function ExerciseCatalog(props: {
                 type="button"
                 onClick={() => setShowArchived((open) => !open)}
                 aria-expanded={showArchived}
-                className={`my-1 text-sm text-tinta-suave ${textButtonClass}`}
+                className={`my-1 text-sm text-tinta-suave ${textButtonClass} ${touchAreaY44Text}`}
               >
                 {archived.length === 1
                   ? '1 arquivado'

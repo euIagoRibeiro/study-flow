@@ -11,9 +11,16 @@
 //    2 últimos px de baixo do chip ficam com o seletor (o chip fica com 42 px ali; ninguém fica sem alvo). Medido, não escondido;
 //  - nenhum elemento interativo vizinho (a até 12 px do grupo) tem ponto de toque que caia num chip do grupo.
 // "Bateria que não acha o que medir tem que falhar": cada tela precisa trazer seu grupo, com chips, e os vizinhos achados
-// somam pelo menos 3. Nada é gravado. Uso: node --env-file=backend/.env tests/layout/chips-alvo.mjs
-import { APP, CHROME } from '../config.mjs'
-import { launch } from '../sessao.mjs'
+// somam pelo menos 3.
+// Controles pequenos (F3), achados pelo conteúdo, nas mesmas larguras: "Mostrar arquivadas" (Lista e Tags), logo, abas do topo
+// (≥ 640), "gerenciar tags", "N sessões", "N exercícios" e o link do registro (Histórico; contagens pela API), nomes de contexto
+// do Tempo, "Fechar" do contexto e "Tentar de novo" das medidas (falha injetada), "N arquivado(s)" e o ▸ do nome da tag. Para cada
+// um: o desenho com a altura de antes, o alvo de 44 a 46 px (elementFromPoint no centro e a 3 px das pontas), largura de toque
+// ≥ 44 e nenhuma área (retângulo ∪ ::after) cruzando a de outro alvo (sem a barra fixa); a altura da página é a mesma com e sem
+// as áreas; falha se a contagem não bate. Nada é gravado (só GET; a falha das medidas é injetada).
+// Uso: node --env-file=backend/.env tests/layout/chips-alvo.mjs
+import { API, APP, CHROME } from '../config.mjs'
+import { apiFetch, launch } from '../sessao.mjs'
 
 let ok = 0
 let bad = 0
@@ -26,7 +33,9 @@ const screens = [
   ['Painel', '/painel', 'Período'],
   ['Obras', '/tags', 'Filtrar obras por status'],
 ]
-const widths = [320, 375, 414, 768, 1280]
+// CA_SO_F3=1: só os controles pequenos, em 320 e 1280 (para as mutações da F3)
+const ONLY_F3 = process.env.CA_SO_F3 === '1'
+const widths = ONLY_F3 ? [320, 1280] : [320, 375, 414, 768, 1280]
 
 // Roda na página: mede o grupo inteiro, chip por chip
 const measureGroup = (label) => page => page.evaluate(async (label) => {
@@ -103,6 +112,88 @@ const measureGroup = (label) => page => page.evaluate(async (label) => {
   return result
 }, label)
 
+// ---------- F3: os controles pequenos de cada tela, achados pelo conteúdo (desenho, quantos e as pontas do alvo de 44 px)
+const SMALL = [
+  { screen: 'Lista', path: '/', controls: [
+    { name: '"Mostrar arquivadas"', height: 20, count: 1, find: { sel: 'label', text: '^Mostrar arquivadas$' } },
+    { name: 'logo', height: 26, count: 1, find: { sel: 'header h1 a', text: '^StudyFlow$' } },
+    { name: 'abas do topo', height: 40, count: 4, desktop: true, find: { sel: 'nav[aria-label="Principal"] a', text: '.' } },
+  ] },
+  { screen: 'Registrar', path: '/executar?tarefa=5eed0000-0000-4000-8000-000000000009', controls: [
+    { name: '"gerenciar tags"', height: 18, count: 1, find: { sel: 'a', text: '^gerenciar tags$' } },
+  ] },
+  { screen: 'Histórico', path: '/historico', controls: [
+    { name: '"N sessões"', height: 32, count: 'sessions', find: { sel: 'main article button', text: '^\\d+ sess(ão|ões)$' } },
+    { name: '"N exercícios"', height: 32, count: 'workouts', find: { sel: 'main article button', text: '^\\d+ exercícios?$' } },
+    { name: 'link do registro', height: 32, count: 'links', find: { sel: 'main article a[data-record-link]', text: '.' } },
+  ] },
+  { screen: 'Painel', path: '/painel', controls: [
+    { name: 'nome do contexto (Tempo)', height: 32, count: 3, atLeast: true, find: { sel: 'main table button', text: '.', notClass: 'min-h-11' } },
+  ] },
+  { screen: 'Painel contexto', path: '/painel', before: () => document.querySelector('main table button')?.click(), controls: [
+    { name: '"Fechar" do contexto', height: 32, count: 1, find: { sel: 'main section button', text: '^Fechar$' } },
+  ] },
+  { screen: 'Painel sem medidas', path: '/painel', failMeasures: true, controls: [
+    { name: '"Tentar de novo" das medidas', height: 32, count: 1, find: { sel: 'main p[role="alert"] button', text: '^Tentar de novo$' } },
+  ] },
+  { screen: 'Tags', path: '/tags', controls: [
+    { name: '"Mostrar arquivadas"', height: 20, count: 1, find: { sel: 'label', text: '^Mostrar arquivadas$' } },
+    { name: '"N arquivado(s)"', height: 32, count: 1, find: { sel: 'main button', text: '^\\d+ arquivados?$' } },
+    { name: '▸ do nome da tag', height: 44, count: 3, atLeast: true, find: { sel: 'main button[aria-label^="Subtags de"]', text: '.' } },
+  ] },
+]
+let failMeasures = false
+let pendingA = 0
+// Contagens pelo que a API devolve (registros concluídos com sessão, com treino e com link http/https com domínio)
+async function smallCounts() {
+  const executions = (await (await apiFetch(`${API}/executions`)).json()).filter((e) => e.completedAt !== null)
+  const entries = await (await apiFetch(`${API}/time-entries`)).json()
+  const withEntries = new Set(entries.map((t) => t.taskExecutionId))
+  const host = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') } catch { return false } }
+  return {
+    sessions: executions.filter((e) => withEntries.has(e.id)).length,
+    workouts: executions.filter((e) => Array.isArray(e.workout) && e.workout.length > 0).length,
+    links: executions.filter((e) => e.linkUrl && host(e.linkUrl)).length,
+  }
+}
+// Roda na página: para cada controle achado, o desenho, a área de toque (elementFromPoint, na vertical pelo centro e a 3 px das
+// pontas, na horizontal pelo meio) e as áreas de outros alvos que ela cruza (retângulo ∪ ::after; sem os fixos, os aria-hidden e
+// quem contém o outro)
+async function measureSmall(find) {
+  const re = new RegExp(find.text)
+  const els = [...document.querySelectorAll(find.sel)].filter((el) => re.test(el.textContent.trim()) && (!find.notClass || !el.classList.contains(find.notClass)) && el.getBoundingClientRect().height > 0)
+  const fixed = (el) => { for (let a = el; a; a = a.parentElement) if (getComputedStyle(a).position === 'fixed') return true; return false }
+  const box = (el) => {
+    const r = el.getBoundingClientRect(); let { top, bottom, left, right } = r
+    const a = getComputedStyle(el, '::after')
+    if (a.content !== 'none' && a.position === 'absolute' && a.display !== 'none') {
+      const v = (s) => parseFloat(s)
+      if (!isNaN(v(a.top))) top = Math.min(top, r.top + v(a.top)); if (!isNaN(v(a.bottom))) bottom = Math.max(bottom, r.bottom - v(a.bottom))
+      if (!isNaN(v(a.left))) left = Math.min(left, r.left + v(a.left)); if (!isNaN(v(a.right))) right = Math.max(right, r.right - v(a.right))
+    }
+    return { top: top + scrollY, bottom: bottom + scrollY, left, right }
+  }
+  const targets = [...document.querySelectorAll('a[href], button, select, input:not([type=hidden]):not([type=checkbox]):not([type=radio]), textarea, summary, label')]
+    .filter((el) => el.getBoundingClientRect().height > 0 && !fixed(el) && !el.closest('[aria-hidden="true"]') && (el.tagName !== 'LABEL' || el.querySelector('input, select, textarea')) && !(el.closest('label') && el.tagName !== 'LABEL'))
+  const out = []
+  for (const el of els) {
+    el.scrollIntoView({ block: 'center', inline: 'nearest' })
+    await new Promise((r) => requestAnimationFrame(r))
+    const r = el.getBoundingClientRect()
+    const mine = (x, y) => { const h = document.elementFromPoint(x, y); return !!h && (h === el || el.contains(h)) }
+    const vertical = (x) => { let top = null; let bottom = null; for (let y = Math.floor(r.top) - 30; y <= Math.ceil(r.bottom) + 30; y++) if (mine(x, y)) { top ??= y; bottom = y } return top === null ? 0 : bottom - top + 1 }
+    let left = null; let right = null
+    for (let x = Math.floor(r.left) - 20; x <= Math.ceil(r.right) + 20; x++) if (mine(x, r.top + r.height / 2)) { left ??= x; right = x }
+    const mb = box(el)
+    const overlaps = targets.filter((o) => o !== el && !o.contains(el) && !el.contains(o)).filter((o) => {
+      const ob = box(o)
+      return Math.min(mb.right, ob.right) - Math.max(mb.left, ob.left) > 0.5 && Math.min(mb.bottom, ob.bottom) - Math.max(mb.top, ob.top) > 0.5
+    }).map((o) => ({ name: (o.getAttribute('aria-label') || o.textContent).trim().replace(/\s+/g, ' ').slice(0, 30), sameMetaRow: o.parentElement === el.parentElement && !!el.parentElement?.matches('article div.flex-wrap') }))
+    out.push({ height: Math.round(r.height * 10) / 10, width: r.width, hitH: Math.min(vertical(r.left + 3), vertical(r.left + r.width / 2), vertical(r.right - 3)), hitW: left === null ? 0 : right - left + 1, overlaps })
+  }
+  return out
+}
+
 let browser
 let neighborsTotal = 0
 let sharedPoints = 0
@@ -110,7 +201,7 @@ try {
   browser = await launch({ executablePath: CHROME, ignoreDefaultArgs: ['--hide-scrollbars'] })
   const page = await browser.newPage()
   page.setDefaultTimeout(10000)
-  for (const width of widths) {
+  for (const width of ONLY_F3 ? [] : widths) {
     await page.setViewport({ width, height: 900 })
     for (const [name, path, label] of screens) {
       const t = `${name} ${width}`
@@ -139,8 +230,59 @@ try {
       if (width === 320) console.log(`  ${t}: ${m.chips.length} chips, ${m.neighbors} vizinho(s)`)
     }
   }
-  check(sharedPoints > 0, 'a exceção da Lista (seletor Frequência) não apareceu: se sumiu, tirar a exceção do teste')
-  check(neighborsTotal >= 3, `vizinhos achados no total: ${neighborsTotal} (esperado pelo menos 3: sem eles a checagem de invasão é vazia)`)
+  if (!ONLY_F3) check(sharedPoints > 0, 'a exceção da Lista (seletor Frequência) não apareceu: se sumiu, tirar a exceção do teste')
+  if (!ONLY_F3) check(neighborsTotal >= 3, `vizinhos achados no total: ${neighborsTotal} (esperado pelo menos 3: sem eles a checagem de invasão é vazia)`)
+
+  // ---------- Controles pequenos (F3): área de toque de 44 px sem mudar o desenho
+  const expected = await smallCounts()
+  await page.setRequestInterception(true)
+  // Só a falha das medidas do Painel é injetada (para o "Tentar de novo"); escrita nenhuma sai
+  page.on('request', (req) => {
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return req.abort()
+    if (failMeasures && new URL(req.url()).pathname === '/api/dashboard/medidas-por-contexto') return req.respond({ status: 500, contentType: 'application/json', body: '{"error":"falha injetada"}' })
+    req.continue()
+  })
+  for (const width of widths) {
+    await page.setViewport({ width, height: 900 })
+    for (const s of SMALL) {
+      const t = `${s.screen} ${width}`
+      failMeasures = s.failMeasures === true
+      await page.goto(`${APP}${s.path}`, { waitUntil: 'networkidle0' })
+      if (s.before) await page.evaluate(s.before)
+      await new Promise((done) => setTimeout(done, 300))
+      for (const c of s.controls) {
+        if (c.desktop && width < 640) continue
+        const m = await page.evaluate(measureSmall, c.find)
+        const count = typeof c.count === 'string' ? expected[c.count] : c.count
+        const ok = c.atLeast ? m.length >= count : m.length === count
+        check(ok, `${t}: ${c.name}: ${m.length} achado(s), esperado ${c.atLeast ? 'pelo menos ' : ''}${count}`)
+        for (const [i, x] of m.entries()) {
+          const who = `${t}: ${c.name}${m.length > 1 ? ` nº ${i + 1}` : ''}`
+          check(Math.abs(x.height - c.height) <= 0.6, `${who}: desenho com ${x.height} px de altura (esperado ${c.height}: o desenho não muda)`)
+          const inPendingRow = x.overlaps.some((o) => o.sameMetaRow)
+          if (!inPendingRow) check(x.hitH >= 44 && x.hitH <= 46, `${who}: alvo com ${x.hitH} px de altura (esperado 44 a 46)`)
+          check(x.hitW >= Math.min(44, x.width - 1), `${who}: alvo com ${x.hitW} px de largura`)
+          // PENDENTE DO COMMIT 2 (A): no cartão do Histórico cuja linha de metadados quebra, dois controles em linhas diferentes
+          // (4 px de vão) cruzam as áreas; o grupo próprio do commit 2 resolve, e aí esta exceção sai
+          const pending = x.overlaps.filter((o) => o.sameMetaRow)
+          pendingA += pending.length
+          const real = x.overlaps.filter((o) => !o.sameMetaRow)
+          check(real.length === 0, `${who}: a área de toque invade a de ${real.slice(0, 2).map((o) => o.name).join(' e ')}`)
+        }
+      }
+      // A área invisível não muda a altura da página: com e sem ela, a mesma
+      const heights = await page.evaluate(async () => {
+        const a = document.documentElement.scrollHeight
+        const style = document.createElement('style'); style.textContent = '*::after{display:none!important}'; document.head.append(style)
+        await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+        const b = document.documentElement.scrollHeight; style.remove()
+        return [a, b]
+      })
+      check(heights[0] === heights[1], `${t}: a altura da página muda com as áreas de toque (${heights.join(' × ')})`)
+    }
+  }
+  failMeasures = false
+  console.log(`  pendente do commit 2 (cartões do Histórico que quebram): ${pendingA} cruzamento(s)`)
 } finally {
   await browser?.close().catch(() => {})
 }

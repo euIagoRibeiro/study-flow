@@ -14,7 +14,7 @@ import type { LoadStatus } from '../types'
 // Um só <nav>: no celular vira barra fixa embaixo (ícone + texto, alcance do
 // polegar); a partir de sm, fica no topo como pílulas só de texto
 function navLinkClass({ isActive }: { isActive: boolean }) {
-  const base = `flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-xs font-medium sm:h-10 sm:flex-row sm:rounded-full sm:px-3.5 sm:py-0 sm:text-sm ${focusRing}`
+  const base = `flex flex-col items-center gap-0.5 rounded-xl py-1.5 text-xs font-medium sm:relative sm:h-10 sm:flex-row sm:rounded-full sm:px-3.5 sm:py-0 sm:text-sm sm:after:absolute sm:after:inset-x-0 sm:after:-inset-y-0.5 ${focusRing}`
   // Sobre vidro (barra no celular, topo no desktop) o texto é sempre
   // `tinta`: o ativo se destaca pelo negrito/pílula, não pela cor dos outros
   return isActive
@@ -62,7 +62,10 @@ function Layout(props: {
         <header className="mx-auto flex max-w-xl items-center gap-4 px-4 pt-6 pb-3 sm:flex-wrap sm:gap-y-1 sm:pt-2.5 sm:pb-2">
           {/* O nome leva ao início (a Lista), como em quase todo app */}
           <h1 className="mr-auto font-titulo text-xl font-bold tracking-tight">
-            <Link to="/" className={`rounded-md ${focusRing}`}>
+            <Link
+              to="/"
+              className={`relative rounded-md after:absolute after:inset-x-0 after:-inset-y-[9px] ${focusRing}`}
+            >
               StudyFlow
             </Link>
           </h1>

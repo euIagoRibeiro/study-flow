@@ -17,7 +17,13 @@ import {
   ownDifferences,
   variesBySession,
 } from '../sessionSelections'
-import { cardClass, chipClass, tagChipClass, textButtonClass } from '../styles'
+import {
+  cardClass,
+  chipClass,
+  tagChipClass,
+  textButtonClass,
+  touchAreaY44Text,
+} from '../styles'
 import { indexTags, leafTags, tagLineage } from '../tags'
 import type {
   CompletedExecution,
@@ -333,7 +339,7 @@ function ExecutionHistory(props: {
                 type="button"
                 onClick={() => toggle(setOpenWorkouts, execution.id)}
                 aria-expanded={workoutOpen}
-                className={textButtonClass}
+                className={`${textButtonClass} ${touchAreaY44Text}`}
               >
                 {workout.length === 1
                   ? '1 exercício'
@@ -349,7 +355,7 @@ function ExecutionHistory(props: {
                 ref={pencilRef(`sessoes:${execution.id}`)}
                 onClick={() => toggleSessions(execution.id)}
                 aria-expanded={sessionsOpen}
-                className={textButtonClass}
+                className={`${textButtonClass} ${touchAreaY44Text}`}
               >
                 {entries.length} {entries.length === 1 ? 'sessão' : 'sessões'}
                 <ChevronDownIcon
@@ -366,7 +372,7 @@ function ExecutionHistory(props: {
                 target="_blank"
                 rel="noopener noreferrer"
                 aria-label={`Abrir link do registro em ${host} (nova aba)`}
-                className={`${textButtonClass} min-w-0 wrap-anywhere`}
+                className={`${textButtonClass} ${touchAreaY44Text} min-w-0 wrap-anywhere`}
               >
                 {host}
                 <span aria-hidden="true">↗</span>

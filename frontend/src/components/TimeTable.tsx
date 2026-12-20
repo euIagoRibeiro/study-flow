@@ -2,7 +2,7 @@ import { Fragment } from 'react'
 import { formatDuration } from '../dates'
 import type { MeasureLine } from '../measureText'
 import { formatDiff, percent } from '../painel'
-import { textButtonClass } from '../styles'
+import { textButtonClass, touchAreaY44Text } from '../styles'
 
 export type Row = {
   key: string
@@ -87,7 +87,7 @@ function TimeTable(props: {
                     <button
                       type="button"
                       onClick={row.onOpen}
-                      className={`min-w-[10ch] text-left underline decoration-dotted underline-offset-2 ${textButtonClass}`}
+                      className={`min-w-[10ch] text-left underline decoration-dotted underline-offset-2 ${textButtonClass} ${touchAreaY44Text}`}
                     >
                       {row.name}
                     </button>

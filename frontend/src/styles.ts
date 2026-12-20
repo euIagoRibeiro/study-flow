@@ -9,6 +9,11 @@ export const touchAreaY44 =
 // O mesmo, nos dois eixos (botão só de ícone ao lado dos chips): 4px além da borda em cada lado. O vão de 6px até o vizinho deixa 2px livres
 export const touchArea44 = 'relative after:absolute after:-inset-[5px]'
 
+// Área de toque de 44px no botão de texto de 32px (textButtonClass sem altura própria): 6px acima e abaixo, só na vertical. Fica
+// fora do textButtonClass: onde ele já tem 44 (tabela Dias, lista do treino) a área passaria da linha
+export const touchAreaY44Text =
+  'relative after:absolute after:inset-x-0 after:-inset-y-1.5'
+
 // <a> não centraliza sozinho como <button> — precisa ser explícito
 const centered = 'flex items-center justify-center'
 

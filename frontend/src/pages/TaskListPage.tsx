@@ -183,7 +183,7 @@ function TaskListPage(props: {
           value={frequency}
           onChange={(value) => setFilter('frequencia', value)}
         />
-        <label className="flex items-center gap-2 px-0.5 text-sm text-tinta-suave">
+        <label className="relative flex items-center gap-2 px-0.5 text-sm text-tinta-suave after:absolute after:inset-x-0 after:-top-0.5 after:-bottom-5.5">
           <input
             type="checkbox"
             checked={showArchived}

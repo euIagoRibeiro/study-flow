@@ -48,6 +48,7 @@ import {
   quietIconButtonClass,
   secondaryButtonClass,
   textButtonClass,
+  touchAreaY44Text,
 } from '../styles'
 import { indexTags } from '../tags'
 import type { Phase, Selection, Tag, TimeByContext } from '../types'
@@ -370,7 +371,7 @@ function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
                 <button
                   type="button"
                   onClick={() => setMeasuresAttempt((n) => n + 1)}
-                  className={`underline decoration-dotted underline-offset-2 ${textButtonClass}`}
+                  className={`underline decoration-dotted underline-offset-2 ${textButtonClass} ${touchAreaY44Text}`}
                 >
                   Tentar de novo
                 </button>
@@ -389,7 +390,7 @@ function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
                   <button
                     type="button"
                     onClick={() => navigate(period, undefined)}
-                    className={`shrink-0 text-sm text-tinta-suave ${textButtonClass}`}
+                    className={`shrink-0 text-sm text-tinta-suave ${textButtonClass} ${touchAreaY44Text}`}
                   >
                     Fechar
                   </button>
