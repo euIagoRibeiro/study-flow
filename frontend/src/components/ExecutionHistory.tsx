@@ -334,49 +334,55 @@ function ExecutionHistory(props: {
                   </span>
                 ),
               )}
-            {workout && (
-              <button
-                type="button"
-                onClick={() => toggle(setOpenWorkouts, execution.id)}
-                aria-expanded={workoutOpen}
-                className={`${textButtonClass} ${touchAreaY44Text}`}
-              >
-                {workout.length === 1
-                  ? '1 exercício'
-                  : `${workout.length} exercícios`}
-                <ChevronDownIcon
-                  className={`h-4 w-4 transition-transform ${workoutOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-            )}
-            {entries.length > 0 && (
-              <button
-                type="button"
-                ref={pencilRef(`sessoes:${execution.id}`)}
-                onClick={() => toggleSessions(execution.id)}
-                aria-expanded={sessionsOpen}
-                className={`${textButtonClass} ${touchAreaY44Text}`}
-              >
-                {entries.length} {entries.length === 1 ? 'sessão' : 'sessões'}
-                <ChevronDownIcon
-                  className={`h-4 w-4 transition-transform ${sessionsOpen ? 'rotate-180' : ''}`}
-                />
-              </button>
-            )}
-            {/* Só o domínio; nova aba sem referência nem origem. Nada é
-                buscado do site (sem ícone, sem prévia) */}
-            {host && execution.linkUrl && (
-              <a
-                data-record-link=""
-                href={execution.linkUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                aria-label={`Abrir link do registro em ${host} (nova aba)`}
-                className={`${textButtonClass} ${touchAreaY44Text} min-w-0 wrap-anywhere`}
-              >
-                {host}
-                <span aria-hidden="true">↗</span>
-              </a>
+            {/* Grupo próprio: quebrando, as linhas ficam a 12 px e as áreas de toque não se cruzam */}
+            {(workout || entries.length > 0 || (host && execution.linkUrl)) && (
+              <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-3">
+                {workout && (
+                  <button
+                    type="button"
+                    onClick={() => toggle(setOpenWorkouts, execution.id)}
+                    aria-expanded={workoutOpen}
+                    className={`${textButtonClass} ${touchAreaY44Text}`}
+                  >
+                    {workout.length === 1
+                      ? '1 exercício'
+                      : `${workout.length} exercícios`}
+                    <ChevronDownIcon
+                      className={`h-4 w-4 transition-transform ${workoutOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                )}
+                {entries.length > 0 && (
+                  <button
+                    type="button"
+                    ref={pencilRef(`sessoes:${execution.id}`)}
+                    onClick={() => toggleSessions(execution.id)}
+                    aria-expanded={sessionsOpen}
+                    className={`${textButtonClass} ${touchAreaY44Text}`}
+                  >
+                    {entries.length}{' '}
+                    {entries.length === 1 ? 'sessão' : 'sessões'}
+                    <ChevronDownIcon
+                      className={`h-4 w-4 transition-transform ${sessionsOpen ? 'rotate-180' : ''}`}
+                    />
+                  </button>
+                )}
+                {/* Só o domínio; nova aba sem referência nem origem. Nada é
+                    buscado do site (sem ícone, sem prévia) */}
+                {host && execution.linkUrl && (
+                  <a
+                    data-record-link=""
+                    href={execution.linkUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`Abrir link do registro em ${host} (nova aba)`}
+                    className={`${textButtonClass} ${touchAreaY44Text} min-w-0 wrap-anywhere`}
+                  >
+                    {host}
+                    <span aria-hidden="true">↗</span>
+                  </a>
+                )}
+              </div>
             )}
           </div>
           <CompactIconButton

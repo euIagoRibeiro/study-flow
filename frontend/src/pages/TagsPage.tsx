@@ -589,7 +589,7 @@ function TagsPage(props: {
             ) : (
               <div
                 key={selection.id}
-                className="-mt-1.5 flex min-h-11 items-center gap-2 pb-1.5"
+                className="flex min-h-11 items-center gap-2 pb-1.5"
               >
                 <p className="min-w-0 flex-1 font-dados text-meta break-words text-tinta-suave">
                   Seleção: {describeSelection(selection)}

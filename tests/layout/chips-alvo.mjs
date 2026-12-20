@@ -14,7 +14,9 @@
 // somam pelo menos 3.
 // Controles pequenos (F3), achados pelo conteúdo, nas mesmas larguras: "Mostrar arquivadas" (Lista e Tags), logo, abas do topo
 // (≥ 640), "gerenciar tags", "N sessões", "N exercícios" e o link do registro (Histórico; contagens pela API), nomes de contexto
-// do Tempo, "Fechar" do contexto e "Tentar de novo" das medidas (falha injetada), "N arquivado(s)" e o ▸ do nome da tag. Para cada
+// do Tempo, "Fechar" do contexto e "Tentar de novo" das medidas (falha injetada), "N arquivado(s)", o ▸ do nome da tag e os ⋯ da
+// tag e da seleção (Tags), também em 360; no Histórico, os controles de cada cartão num grupo próprio, com 12 px entre as linhas
+// quando ele quebra (em 320 tem que haver algum). Para cada
 // um: o desenho com a altura de antes, o alvo de 44 a 46 px (elementFromPoint no centro e a 3 px das pontas), largura de toque
 // ≥ 44 e nenhuma área (retângulo ∪ ::after) cruzando a de outro alvo (sem a barra fixa); a altura da página é a mesma com e sem
 // as áreas; falha se a contagem não bate. Nada é gravado (só GET; a falha das medidas é injetada).
@@ -33,9 +35,11 @@ const screens = [
   ['Painel', '/painel', 'Período'],
   ['Obras', '/tags', 'Filtrar obras por status'],
 ]
-// CA_SO_F3=1: só os controles pequenos, em 320 e 1280 (para as mutações da F3)
+// CA_SO_F3=1: só os controles pequenos, em 320, 360 e 1280 (para as mutações da F3)
 const ONLY_F3 = process.env.CA_SO_F3 === '1'
 const widths = ONLY_F3 ? [320, 1280] : [320, 375, 414, 768, 1280]
+// Os controles pequenos também em 360: é onde os cartões do Histórico quebram de outro jeito que em 320
+const smallWidths = ONLY_F3 ? [320, 360, 1280] : [320, 360, 375, 414, 768, 1280]
 
 // Roda na página: mede o grupo inteiro, chip por chip
 const measureGroup = (label) => page => page.evaluate(async (label) => {
@@ -140,10 +144,14 @@ const SMALL = [
     { name: '"Mostrar arquivadas"', height: 20, count: 1, find: { sel: 'label', text: '^Mostrar arquivadas$' } },
     { name: '"N arquivado(s)"', height: 32, count: 1, find: { sel: 'main button', text: '^\\d+ arquivados?$' } },
     { name: '▸ do nome da tag', height: 44, count: 3, atLeast: true, find: { sel: 'main button[aria-label^="Subtags de"]', text: '.' } },
+    // A linha "Seleção:" logo abaixo subia 6 px (-mt-1.5) e o ⋯ dela cobria o pé do ⋯ da tag. inset 12: o canto arredondado (12 px)
+    // conta no elementFromPoint; a 3 px da borda o arco já come ~4 px em cima e embaixo
+    { name: '⋯ da tag', height: 44, count: 3, atLeast: true, find: { sel: 'main button[aria-label^="Mais ações de "]', text: '', inset: 12 } },
+    // 7 = as 6 linhas "Seleção:" das tags + a global (Natureza, no bloco das seleções gerais)
+    { name: '⋯ da seleção', height: 44, count: 7, find: { sel: 'main button[aria-label^="Mais ações da seleção "]', text: '', inset: 12 } },
   ] },
 ]
 let failMeasures = false
-let pendingA = 0
 // Contagens pelo que a API devolve (registros concluídos com sessão, com treino e com link http/https com domínio)
 async function smallCounts() {
   const executions = (await (await apiFetch(`${API}/executions`)).json()).filter((e) => e.completedAt !== null)
@@ -188,8 +196,8 @@ async function measureSmall(find) {
     const overlaps = targets.filter((o) => o !== el && !o.contains(el) && !el.contains(o)).filter((o) => {
       const ob = box(o)
       return Math.min(mb.right, ob.right) - Math.max(mb.left, ob.left) > 0.5 && Math.min(mb.bottom, ob.bottom) - Math.max(mb.top, ob.top) > 0.5
-    }).map((o) => ({ name: (o.getAttribute('aria-label') || o.textContent).trim().replace(/\s+/g, ' ').slice(0, 30), sameMetaRow: o.parentElement === el.parentElement && !!el.parentElement?.matches('article div.flex-wrap') }))
-    out.push({ height: Math.round(r.height * 10) / 10, width: r.width, hitH: Math.min(vertical(r.left + 3), vertical(r.left + r.width / 2), vertical(r.right - 3)), hitW: left === null ? 0 : right - left + 1, overlaps })
+    }).map((o) => (o.getAttribute('aria-label') || o.textContent).trim().replace(/\s+/g, ' ').slice(0, 30))
+    out.push({ height: Math.round(r.height * 10) / 10, width: r.width, hitH: Math.min(vertical(r.left + (find.inset ?? 3)), vertical(r.left + r.width / 2), vertical(r.right - (find.inset ?? 3))), hitW: left === null ? 0 : right - left + 1, overlaps })
   }
   return out
 }
@@ -242,7 +250,7 @@ try {
     if (failMeasures && new URL(req.url()).pathname === '/api/dashboard/medidas-por-contexto') return req.respond({ status: 500, contentType: 'application/json', body: '{"error":"falha injetada"}' })
     req.continue()
   })
-  for (const width of widths) {
+  for (const width of smallWidths) {
     await page.setViewport({ width, height: 900 })
     for (const s of SMALL) {
       const t = `${s.screen} ${width}`
@@ -259,16 +267,32 @@ try {
         for (const [i, x] of m.entries()) {
           const who = `${t}: ${c.name}${m.length > 1 ? ` nº ${i + 1}` : ''}`
           check(Math.abs(x.height - c.height) <= 0.6, `${who}: desenho com ${x.height} px de altura (esperado ${c.height}: o desenho não muda)`)
-          const inPendingRow = x.overlaps.some((o) => o.sameMetaRow)
-          if (!inPendingRow) check(x.hitH >= 44 && x.hitH <= 46, `${who}: alvo com ${x.hitH} px de altura (esperado 44 a 46)`)
+          check(x.hitH >= 44 && x.hitH <= 46, `${who}: alvo com ${x.hitH} px de altura (esperado 44 a 46)`)
           check(x.hitW >= Math.min(44, x.width - 1), `${who}: alvo com ${x.hitW} px de largura`)
-          // PENDENTE DO COMMIT 2 (A): no cartão do Histórico cuja linha de metadados quebra, dois controles em linhas diferentes
-          // (4 px de vão) cruzam as áreas; o grupo próprio do commit 2 resolve, e aí esta exceção sai
-          const pending = x.overlaps.filter((o) => o.sameMetaRow)
-          pendingA += pending.length
-          const real = x.overlaps.filter((o) => !o.sameMetaRow)
-          check(real.length === 0, `${who}: a área de toque invade a de ${real.slice(0, 2).map((o) => o.name).join(' e ')}`)
+          check(x.overlaps.length === 0, `${who}: a área de toque invade a de ${x.overlaps.slice(0, 2).join(' e ')}`)
         }
+      }
+      // Histórico: "N exercícios", "N sessões" e o link de cada cartão num grupo só deles; quebrando, 12 px entre as linhas do
+      // grupo (6 + 6 das áreas de toque: encostam sem se cruzar). Em 320 o seed tem cartões com o grupo em duas linhas
+      if (s.screen === 'Histórico') {
+        const g = await page.evaluate(() => [...document.querySelectorAll('main article')].map((a) => {
+          const ctr = [...a.querySelectorAll('button, a[data-record-link]')].filter((el) => el.matches('a[data-record-link]') || /^\d+ (sess(ão|ões)|exercícios?)$/.test(el.textContent.trim()))
+          if (!ctr.length) return null
+          const parent = ctr[0].parentElement
+          const lines = [...new Set(ctr.map((c) => Math.round(c.getBoundingClientRect().top * 10) / 10))].sort((p, q) => p - q)
+          const gaps = []
+          for (let i = 1; i < lines.length; i++) {
+            const above = ctr.filter((c) => Math.round(c.getBoundingClientRect().top * 10) / 10 === lines[i - 1])
+            gaps.push(Math.round((lines[i] - Math.max(...above.map((c) => c.getBoundingClientRect().bottom))) * 10) / 10)
+          }
+          return { own: ctr.every((c) => c.parentElement === parent) && parent.children.length === ctr.length, lines: lines.length, gaps }
+        }).filter(Boolean))
+        check(g.length > 0, `${t}: nenhum cartão com "N sessões", "N exercícios" ou link`)
+        check(g.every((x) => x.own), `${t}: ${g.filter((x) => !x.own).length} cartão(ões) sem o grupo próprio dos controles`)
+        const wrapped = g.filter((x) => x.lines > 1)
+        for (const x of wrapped) check(x.gaps.every((v) => v >= 11.5), `${t}: grupo em ${x.lines} linhas com vão de ${x.gaps.join(', ')} px (esperado 12)`)
+        if (width === 320) check(wrapped.length >= 1, `${t}: nenhum cartão com o grupo em duas linhas (o seed tem: sem ele a checagem do vão é vazia)`)
+        if (width <= 360) console.log(`  ${t}: ${g.length} cartões com controles, ${wrapped.length} com o grupo em duas linhas`)
       }
       // A área invisível não muda a altura da página: com e sem ela, a mesma
       const heights = await page.evaluate(async () => {
@@ -282,7 +306,6 @@ try {
     }
   }
   failMeasures = false
-  console.log(`  pendente do commit 2 (cartões do Histórico que quebram): ${pendingA} cruzamento(s)`)
 } finally {
   await browser?.close().catch(() => {})
 }
