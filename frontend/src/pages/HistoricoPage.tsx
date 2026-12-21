@@ -304,7 +304,7 @@ function HistoricoPage(props: {
             : 'Nenhum registro com essas obras.'
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-7">
       {/* relative: referência do popover. O z-[15] (abaixo do topo fixo, acima dos cartões) só com um painel aberto:
           fechado, a faixa não vira contexto de empilhamento (mudava 1 nível de cor na borda do botão do calendário) */}
       <div

@@ -445,7 +445,7 @@ function WorkoutSection(props: {
         Exercício
       </button>
       {picking && confirming !== null && (
-        <div className="flex flex-col gap-3 rounded-cartao border border-linha bg-superficie px-4 py-3.5">
+        <div className="flex flex-col gap-3 rounded-cartao border border-linha bg-superficie px-4.5 py-4">
           <p className="text-sm break-words">
             Criar o exercício "{confirming}"? O equipamento faz parte do nome
             (com barra, com halteres).

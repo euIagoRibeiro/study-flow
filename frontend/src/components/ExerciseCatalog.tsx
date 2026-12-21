@@ -130,7 +130,7 @@ function ExerciseCatalog(props: {
           contextos que usam treino.
         </p>
       ) : (
-        <div className="rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5">
+        <div className="rounded-cartao border border-linha bg-superficie py-2 pl-4">
           <ul>{active.map(renderRow)}</ul>
           {archived.length > 0 && (
             <>

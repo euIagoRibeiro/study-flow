@@ -195,12 +195,12 @@ function WorkCatalog(props: {
           {filter === 'todas' ? '' : statusLabel[filter].toLowerCase()}.
         </p>
       ) : (
-        <ul className="flex flex-col rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5">
+        <ul className="flex flex-col rounded-cartao border border-linha bg-superficie py-2 pl-4">
           {shown.map(renderRow)}
         </ul>
       )}
       {form?.id === null ? (
-        <div className="rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5">
+        <div className="rounded-cartao border border-linha bg-superficie py-2 pl-4">
           <WorkForm
             // Sem obra, o formulário manda todos os campos
             onSubmit={(fields) => props.actions.create(fields as WorkFields)}

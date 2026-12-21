@@ -63,7 +63,7 @@ const nameClass = {
 
 // Mesma superfície do cardClass, com menos respiro: as linhas já têm 44px
 const tagCardClass =
-  'rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5'
+  'rounded-cartao border border-linha bg-superficie py-2 pl-4'
 
 function registros(count: number) {
   return count === 1 ? '1 registro' : `${count} registros`
@@ -689,7 +689,7 @@ function TagsPage(props: {
           matéria.
         </p>
       ) : (
-        <ul className="flex flex-col gap-2.5">
+        <ul className="flex flex-col gap-3">
           {roots.map((root) => (
             // Raiz arquivada sem opacity no cartão: o nome já vem em
             // tinta-suave + chip; apagar duas vezes derrubava o contraste

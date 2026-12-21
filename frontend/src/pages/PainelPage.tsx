@@ -381,7 +381,7 @@ function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
             {contextTag && (
               <section
                 aria-label={`Em ${contextTag.name}`}
-                className="flex flex-col gap-3 rounded-cartao border border-linha bg-superficie px-4 py-3.5"
+                className="flex flex-col gap-3 rounded-cartao border border-linha bg-superficie px-4.5 py-4"
               >
                 <div className="flex items-baseline justify-between gap-3">
                   <h3 className="min-w-0 font-titulo text-base font-semibold break-words">

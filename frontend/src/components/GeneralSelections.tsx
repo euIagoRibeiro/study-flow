@@ -22,7 +22,7 @@ function GeneralSelections(props: {
         Valem em todos os registros, com ou sem tag.
       </p>
       {props.selections.length > 0 && (
-        <ul className="flex flex-col rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5">
+        <ul className="flex flex-col rounded-cartao border border-linha bg-superficie py-2 pl-4">
           {props.selections.map((selection) => (
             <li key={selection.id}>
               {props.formFor(selection) ?? (
@@ -44,7 +44,7 @@ function GeneralSelections(props: {
         </ul>
       )}
       {props.newForm ? (
-        <div className="rounded-cartao border border-linha bg-superficie py-1.5 pl-3.5">
+        <div className="rounded-cartao border border-linha bg-superficie py-2 pl-4">
           {props.newForm}
         </div>
       ) : (

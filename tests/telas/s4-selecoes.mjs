@@ -80,12 +80,18 @@ try {
   check('múltipla marcada com "várias"', seen.includes('Seleção: Habilidade (escuta, leitura, escrita, fala, pensamento) · várias'))
   check('opção arquivada fora da linha', seen.includes('Seleção: Instrumento (guitarra)'))
   check('seção geral com a Natureza', (await general(page)).join() === 'Natureza (estudo, pesquisa, prática, criação, lazer)', (await general(page)).join())
+  // A árvore pela estrutura (nunca pela classe de espaçamento): o ul cujos itens são cartões com borda e o ⋯ "Mais ações de …".
+  // Tem que ser exatamente uma lista, e nenhuma das seções de catálogo
   const order = await page.evaluate(() => {
     const heads = [...document.querySelectorAll('h3')].map((h) => h.textContent.trim())
-    const tree = document.querySelector('ul.gap-2\\.5')
+    const trees = [...document.querySelectorAll('main ul')].filter((ul) => [...ul.children].some((li) => li.tagName === 'LI' && getComputedStyle(li).borderTopWidth === '1px' && li.querySelector('button[aria-label^="Mais ações de "]')))
+    const inCatalog = trees.filter((ul) => ul.closest('section[aria-label="Exercícios"], section[aria-label="Obras"], section[aria-label="Seleções gerais"]')).length
     const section = document.querySelector('section[aria-label="Seleções gerais"]')
-    return { heads, afterTree: Boolean(tree.compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING) }
+    const afterTree = trees.length === 1 && section ? Boolean(trees[0].compareDocumentPosition(section) & Node.DOCUMENT_POSITION_FOLLOWING) : false
+    return { heads, trees: trees.length, inCatalog, afterTree }
   })
+  check('árvore de tags encontrada: exatamente 1 lista, nenhuma em Exercícios, Obras ou Seleções gerais', order.trees === 1 && order.inCatalog === 0,
+    order.trees === 0 ? 'árvore de tags não encontrada' : `${order.trees} listas, ${order.inCatalog} nos catálogos`)
   check('seção entre a árvore e Exercícios (Obras no meio, O3b)', order.afterTree && order.heads.join() === 'Seleções gerais,Obras,Exercícios', order.heads.join())
   check('controle negativo: um ⋯ por contexto, nenhum a mais', (await menuCount(page)) === activeRoots.length + 1,
     `${await menuCount(page)} de ${activeRoots.length + 1}`)

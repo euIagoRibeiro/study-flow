@@ -591,7 +591,7 @@ function ExecutePage(props: {
     )
 
     return (
-      <div className="flex flex-col gap-6">
+      <div className="flex flex-col gap-7">
         {inProgress.length > 0 && (
           <section>
             <h2 className="mb-3 font-titulo text-base font-semibold">

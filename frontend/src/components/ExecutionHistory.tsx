@@ -576,7 +576,7 @@ function ExecutionHistory(props: {
   }
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-7">
       {groups.map((group) => {
         // Total do dia: soma do que está na tela, derivado — não é Dashboard
         const daySeconds = group.items.reduce(
@@ -593,7 +593,7 @@ function ExecutionHistory(props: {
                 </span>
               )}
             </h3>
-            <ul className="flex flex-col gap-2.5">
+            <ul className="flex flex-col gap-3">
               {group.items.map((item) => (
                 <li key={item.execution.id}>{renderCard(item)}</li>
               ))}

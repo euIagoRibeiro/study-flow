@@ -46,7 +46,7 @@ export const textButtonClass = `inline-flex min-h-8 items-center gap-0.5 rounded
 // Superfície de um item (tarefa, registro): borda, sem sombra. Sombra só
 // em elemento que flutua por cima do conteúdo (menu, popover)
 export const cardClass =
-  'rounded-cartao border border-linha bg-superficie px-4 py-3.5'
+  'rounded-cartao border border-linha bg-superficie px-4.5 py-4'
 
 // Etiqueta curta: frequência, estado
 export const chipClass =
