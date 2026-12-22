@@ -131,10 +131,12 @@ const SMALL = [
     { name: '"N exercícios"', height: 32, count: 'workouts', find: { sel: 'main article button', text: '^\\d+ exercícios?$' } },
     { name: 'link do registro', height: 32, count: 'links', find: { sel: 'main article a[data-record-link]', text: '.' } },
   ] },
-  { screen: 'Painel', path: '/painel', controls: [
-    { name: 'nome do contexto (Tempo)', height: 32, count: 3, atLeast: true, find: { sel: 'main table button', text: '.', notClass: 'min-h-11' } },
+  // O Painel no ANO com mais sessões do seed (nunca a semana de hoje: numa segunda ela só tem o dia de hoje). A contagem vem das
+  // respostas do tempo-por-contexto que a própria página recebeu (o período e o anterior: a tabela mostra a união)
+  { screen: 'Painel', path: 'painelAno', contexts: true, controls: [
+    { name: 'nome do contexto (Tempo)', height: 32, count: 'contexts', find: { sel: 'main table button', text: '.', notClass: 'min-h-11' } },
   ] },
-  { screen: 'Painel contexto', path: '/painel', before: () => document.querySelector('main table button')?.click(), controls: [
+  { screen: 'Painel contexto', path: 'painelAno', before: () => document.querySelector('main table button')?.click(), controls: [
     { name: '"Fechar" do contexto', height: 32, count: 1, find: { sel: 'main section button', text: '^Fechar$' } },
   ] },
   { screen: 'Painel sem medidas', path: '/painel', failMeasures: true, controls: [
@@ -159,7 +161,12 @@ async function smallCounts() {
   const entries = await (await apiFetch(`${API}/time-entries`)).json()
   const withEntries = new Set(entries.map((t) => t.taskExecutionId))
   const host = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') } catch { return false } }
+  // O ano com mais sessões, no fuso do aparelho (o mesmo do Chrome de teste); empate: o mais recente
+  const perYear = new Map()
+  for (const t of entries) { const y = new Date(t.startedAt).getFullYear(); perYear.set(y, (perYear.get(y) ?? 0) + 1) }
+  const year = [...perYear].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? new Date().getFullYear()
   return {
+    painelAno: `/painel?periodo=ano&inicio=${year}-01-01`,
     sessions: executions.filter((e) => withEntries.has(e.id)).length,
     workouts: executions.filter((e) => Array.isArray(e.workout) && e.workout.length > 0).length,
     links: executions.filter((e) => e.linkUrl && host(e.linkUrl)).length,
@@ -246,6 +253,11 @@ try {
   const expected = await smallCounts()
   await page.setRequestInterception(true)
   // Só a falha das medidas do Painel é injetada (para o "Tentar de novo"); escrita nenhuma sai
+  // Respostas do tempo-por-contexto que a página recebe (só nas telas com contexts: true)
+  let contextBodies = []
+  page.on('response', (res) => {
+    if (new URL(res.url()).pathname === '/api/dashboard/tempo-por-contexto' && res.ok()) contextBodies.push(res.json().catch(() => null))
+  })
   page.on('request', (req) => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return req.abort()
     if (failMeasures && new URL(req.url()).pathname === '/api/dashboard/medidas-por-contexto') return req.respond({ status: 500, contentType: 'application/json', body: '{"error":"falha injetada"}' })
@@ -256,7 +268,15 @@ try {
     for (const s of SMALL) {
       const t = `${s.screen} ${width}`
       failMeasures = s.failMeasures === true
-      await page.goto(`${APP}${s.path}`, { waitUntil: 'networkidle0' })
+      contextBodies = []
+      await page.goto(`${APP}${expected[s.path] ?? s.path}`, { waitUntil: 'networkidle0' })
+      if (s.contexts) {
+        const bodies = await Promise.all(contextBodies)
+        const ids = new Set(bodies.flatMap((b) => (b?.items ?? []).map((item) => item.tagId)).filter(Boolean))
+        check(bodies.length >= 2 && bodies.every(Boolean), `${s.screen} ${width}: respostas do tempo-por-contexto lidas: ${bodies.filter(Boolean).length} (esperado pelo menos 2, o período e o anterior)`)
+        check(ids.size >= 3, `${s.screen} ${width}: contextos pela API no período ${expected[s.path]}: ${ids.size} (esperado pelo menos 3: sem eles a checagem fica rasa)`)
+        expected.contexts = ids.size
+      }
       if (s.before) await page.evaluate(s.before)
       await new Promise((done) => setTimeout(done, 300))
       for (const c of s.controls) {
