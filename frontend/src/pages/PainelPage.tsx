@@ -402,7 +402,7 @@ function PainelPage(props: { tags: Tag[]; selections: Selection[] }) {
                     Não foi possível carregar {contextTag.name}.
                   </p>
                 ) : detail.data.subtags.length === 0 ? (
-                  <p className="text-sm text-tinta-suave">
+                  <p className="py-6 text-center text-sm text-tinta-suave">
                     Nenhum tempo em {contextTag.name} {noun}.
                   </p>
                 ) : (

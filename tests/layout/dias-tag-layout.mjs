@@ -2,7 +2,8 @@
 // clássica). Resposta INJETADA de GET /dashboard/dias-por-tag e tags inventadas ("ZD …") somadas às reais (nada é
 // gravado), com valores no limite: 365 dias, "1 jan a 31 dez", 312h45 e nomes de 30 caracteres. Estados: contextos (com
 // a arquivada), contexto aberto (caminho longo e a linha "Em X · 365 dias · 1 jan a 31 dez"), vazio, contexto vazio (raiz
-// inventada sem nenhum dia) e falha. Os dois vazios: centralizados (cada linha do texto a ≤ 1 px do centro da seção), 24 px
+// inventada sem nenhum dia) e falha; e, fora das folhas, o detalhe do Tempo vazio ("Nenhum tempo em ZD Música", na semana de
+// hoje), centralizado no cartão do detalhe, 24 px em cima e embaixo, com o mesmo estilo calculado do vazio do Dias por tag. Os dois vazios: centralizados (cada linha do texto a ≤ 1 px do centro da seção), 24 px
 // em cima e embaixo e o mesmo estilo calculado dos vazios das outras seções do Painel na mesma página. Confere também:
 // sem rolagem lateral; a tabela e a linha do contexto dentro da coluna; Dias e Tempo numa linha só; o intervalo numa linha,
 // ou em duas (cortado no " a ") só abaixo de 360 e com 13 caracteres ou mais; o nome
@@ -52,6 +53,9 @@ const STATES = {
   contextoVazio: { mode: 'dados', path: `${WEEK}&contexto=${T.M}` },
   vazio: { mode: 'vazio', path: WEEK },
   falha: { mode: 'falha', path: WEEK },
+  // Detalhe do Tempo vazio: ZD Música aberta na semana de HOJE (o detalhe só aparece com tempo no período, e o seed sempre tem
+  // tempo hoje); o tempo-por-subtag dela vem vazio da resposta trocada. Fica fora das folhas (não é a seção Dias por tag)
+  detalheVazio: { mode: 'dados', path: `/painel?contexto=${T.M}` },
 }
 
 const helpers = `
@@ -124,8 +128,23 @@ const measure = (page) => page.evaluate(`(() => {
     const others = [...document.querySelectorAll('main p')].filter((p) => !section.contains(p) && /^Nenhuma? (medida registrada|seleção escolhida|tempo dedicado)/.test(p.textContent.trim()))
     return { text: empty.textContent.trim(), look: look(empty), centers, others: others.map((p) => ({ text: p.textContent.trim().slice(0, 30), look: look(p) })) }
   })() : null
+  // Vazio do detalhe do Tempo ("Nenhum tempo em X", contexto aberto sem tempo): centro contra o próprio cartão do detalhe
+  const detail = [...document.querySelectorAll('main p')].find((p) => p.textContent.trim().startsWith('Nenhum tempo em'))
+  const detailEmpty = detail ? (() => {
+    const card = detail.closest('section').getBoundingClientRect()
+    const r = document.createRange(); r.selectNodeContents(detail)
+    const mid = (card.left + card.right) / 2
+    // o texto vem em vários nós (nome e período): junta as caixas por linha antes de achar o centro de cada uma
+    const byLine = new Map()
+    for (const q of [...r.getClientRects()].filter((x) => x.width > 0)) {
+      const k = Math.round(q.top); const cur = byLine.get(k)
+      byLine.set(k, cur ? { left: Math.min(cur.left, q.left), right: Math.max(cur.right, q.right) } : { left: q.left, right: q.right })
+    }
+    const centers = [...byLine.values()].map((q) => +((q.left + q.right) / 2 - mid).toFixed(2))
+    return { text: detail.textContent.trim(), look: look(detail), centers, contrast: textContrast(detail) }
+  })() : null
   return {
-    emptyBox,
+    emptyBox, detailEmpty,
     found: true, rows: rows.length,
     overflowX: document.documentElement.scrollWidth - vw,
     tableInside: !table || table.getBoundingClientRect().right <= sr.right + 0.5,
@@ -176,6 +195,7 @@ try {
     const url = new URL(req.url())
     const json = (body, status = 200) => req.respond({ status, contentType: 'application/json', body: JSON.stringify(body) })
     if (url.pathname === '/api/tags') return json([...realTags, ...MINE])
+    if (url.pathname === '/api/dashboard/tempo-por-subtag' && MINE.some((x) => x.id === url.searchParams.get('contexto'))) return json({ items: [] })
     if (url.pathname === '/api/dashboard/dias-por-tag') {
       if (mode === 'dados') return json({ items: ITEMS })
       if (mode === 'vazio') return json({ items: [] })
@@ -192,6 +212,7 @@ try {
     await pause(100)
   }
 
+  const emptyLooks = new Map() // estilo do vazio do Dias por tag em cada tema e largura (o detalhe vazio tem que ser igual)
   for (const scheme of ['light', 'dark']) {
     await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: scheme }])
     for (const width of WIDTHS) {
@@ -229,6 +250,7 @@ try {
           const e = m.emptyBox
           const text = name === 'vazio' ? 'Nenhum dia com estudo nesta semana.' : 'Nenhum dia com estudo em ZD Música nesta semana.'
           check(!!e && e.text === text, `${t}: texto do vazio "${e?.text}"`)
+          if (e) emptyLooks.set(`${scheme} ${width}`, e.look)
           if (e) {
             const [align, top, bottom] = e.look.split(' | ')
             check(align === 'center' && top === '24px' && bottom === '24px', `${t}: vazio com ${align}, ${top} em cima e ${bottom} embaixo (esperado center e 24px)`)
@@ -240,11 +262,22 @@ try {
           if (scheme === 'light' && width === 320) console.log(`${name}: comparado com ${e?.others.length ?? 0} vazio(s) de outras seções (${(e?.others ?? []).map((o) => o.text).join('; ')})`)
         }
         if (name === 'falha') check(m.contrast.falha >= 4.5, `${t}: contraste da falha ${m.contrast.falha?.toFixed(2)}`)
+        if (name === 'detalheVazio') {
+          const d = m.detailEmpty
+          check(!!d && d.text === 'Nenhum tempo em ZD Música nesta semana.', `${t}: vazio do detalhe "${d?.text}"`)
+          if (d) {
+            const [align, top, bottom] = d.look.split(' | ')
+            check(align === 'center' && top === '24px' && bottom === '24px', `${t}: vazio do detalhe com ${align}, ${top} em cima e ${bottom} embaixo (esperado center e 24px)`)
+            check(d.centers.length > 0 && d.centers.every((x) => Math.abs(x) <= 1), `${t}: linhas do vazio do detalhe fora do centro do cartão ${JSON.stringify(d.centers)}`)
+            check(d.look === emptyLooks.get(`${scheme} ${width}`), `${t}: vazio do detalhe com estilo diferente do vazio do Dias por tag: ${d.look} × ${emptyLooks.get(`${scheme} ${width}`)}`)
+            check(d.contrast >= 4.5, `${t}: contraste do vazio do detalhe ${d.contrast.toFixed(2)}`)
+          }
+        }
       }
     }
     if (ONLY_320) continue
     const grid = []
-    for (const state of Object.values(STATES)) {
+    for (const state of Object.entries(STATES).filter(([n]) => n !== 'detalheVazio').map(([, st]) => st)) {
       const row = []
       for (const width of PRINT_WIDTHS) {
         await enter(state, width)
