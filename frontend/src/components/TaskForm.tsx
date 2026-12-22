@@ -52,8 +52,8 @@ function TaskForm(props: {
     <form onSubmit={handleSubmit} className="flex flex-col gap-2">
       {/* Sempre empilhado: ele mora em cartões de no máximo 544px − padding,
           e em linha (decidido pela largura da janela) vazava no desktop */}
-      <div className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-4">
+        <label className="flex flex-col gap-2">
           <span className="text-sm text-tinta-suave">
             {isEditing ? 'Título' : 'Nova tarefa'}
           </span>
@@ -69,7 +69,7 @@ function TaskForm(props: {
             className={fieldClass}
           />
         </label>
-        <label className="flex flex-col gap-1.5">
+        <label className="flex flex-col gap-2">
           <span className="text-sm text-tinta-suave">Frequência</span>
           <select
             value={frequency}

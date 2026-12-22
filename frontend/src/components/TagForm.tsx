@@ -43,7 +43,7 @@ function TagForm(props: {
 
   return (
     <form onSubmit={handleSubmit} className="flex flex-col gap-2 py-2 pr-2">
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">{props.label}</span>
         <input
           type="text"

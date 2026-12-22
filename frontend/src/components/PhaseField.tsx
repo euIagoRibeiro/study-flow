@@ -9,7 +9,7 @@ function PhaseField(props: {
   onChange: (phase: Phase | null) => void
 }) {
   return (
-    <label className="flex flex-col gap-1.5">
+    <label className="flex flex-col gap-2">
       <span className="text-sm text-tinta-suave">Fase</span>
       <select
         value={props.value ?? ''}

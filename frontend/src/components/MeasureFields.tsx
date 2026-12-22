@@ -36,16 +36,16 @@ function MeasureFields(props: {
         (kinds.length > 0 ? (
           // min-w-0: fieldset não encolhe sozinho (lição da M4)
           <fieldset className="flex min-w-0 flex-col gap-1.5">
-            <legend className="mb-1.5 text-sm [overflow-wrap:anywhere] text-tinta-suave">
+            <legend className="mb-2 text-sm [overflow-wrap:anywhere] text-tinta-suave">
               {title} (opcional)
             </legend>
             {/* Um embaixo do outro no celular (pedido do uso real: a grade
                 2×2 quebrava os rótulos); no computador, a 2×2 de sempre. Pela
                 janela, de propósito: no computador, até o cartão mais estreito
                 (lápis no cartão da Lista) cabe a 2×2 (medido de 640 a 1280) */}
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-x-3 gap-y-4 sm:grid-cols-2">
               {kinds.map((kind) => (
-                <label key={kind.id} className="flex min-w-0 flex-col gap-1.5">
+                <label key={kind.id} className="flex min-w-0 flex-col gap-2">
                   <span className="text-sm break-words text-tinta-suave">
                     {kind.active ? kind.name : `${kind.name} (arquivado)`}
                   </span>
@@ -64,7 +64,7 @@ function MeasureFields(props: {
             </div>
           </fieldset>
         ) : (
-          <label className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-2">
             <span className="text-sm [overflow-wrap:anywhere] text-tinta-suave">
               {title} (opcional)
             </span>

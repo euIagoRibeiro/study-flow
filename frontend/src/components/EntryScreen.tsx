@@ -71,7 +71,7 @@ function EntryScreen(props: { dialog?: boolean; onEntered: () => void }) {
         aria-hidden="true"
         className="sr-only"
       />
-      <label className="flex flex-col gap-1">
+      <label className="flex flex-col gap-2">
         <span className="text-sm font-medium">Senha</span>
         <input
           ref={passwordRef}

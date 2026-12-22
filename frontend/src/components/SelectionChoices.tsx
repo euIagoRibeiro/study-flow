@@ -52,7 +52,7 @@ function SelectionChoices(props: {
       field
     )
   return (
-    <div data-selection-block className="flex flex-col gap-3">
+    <div data-selection-block className="flex flex-col gap-4">
       {props.selections.map((selection) => {
         const value = props.valueOf(selection)
         const options = selection.options
@@ -79,7 +79,7 @@ function SelectionChoices(props: {
           withReset(
             selection,
             <fieldset key={selection.id} className="flex flex-col">
-              <legend className="mb-1.5 text-sm text-tinta-suave [overflow-wrap:anywhere]">
+              <legend className="mb-2 text-sm text-tinta-suave [overflow-wrap:anywhere]">
                 {selection.name}
                 {marker(selection)}
               </legend>
@@ -109,7 +109,7 @@ function SelectionChoices(props: {
             </fieldset>,
           )
         ) : (
-          <label key={selection.id} className="flex flex-col gap-1.5">
+          <label key={selection.id} className="flex flex-col gap-2">
             <span className="text-sm text-tinta-suave [overflow-wrap:anywhere]">
               {selection.name}
               {marker(selection)}

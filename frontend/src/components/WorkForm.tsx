@@ -146,9 +146,9 @@ function WorkForm(props: {
     <form
       onSubmit={handleSubmit}
       aria-label={work ? `Obra ${work.title}` : 'Nova obra'}
-      className="flex flex-col gap-3 py-2 pr-2"
+      className="flex flex-col gap-4 py-2 pr-2"
     >
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">Título</span>
         <input
           type="text"
@@ -168,7 +168,7 @@ function WorkForm(props: {
         rootNone="Escolha o contexto"
         manageLink={false}
       />
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">Tarefa</span>
         <select
           value={taskId}
@@ -184,7 +184,7 @@ function WorkForm(props: {
         </select>
       </label>
       {choices.length > 0 && (
-        <label className="flex flex-col gap-1.5">
+        <label className="flex flex-col gap-2">
           <span className="text-sm text-tinta-suave">Medida do progresso</span>
           <select
             value={measure?.id ?? ''}
@@ -208,7 +208,7 @@ function WorkForm(props: {
         </p>
       )}
       {measure && (
-        <label className="flex flex-col gap-1.5">
+        <label className="flex flex-col gap-2">
           <span className="text-sm [overflow-wrap:anywhere] text-tinta-suave">
             Total de {measure.name} (opcional)
           </span>
@@ -221,7 +221,7 @@ function WorkForm(props: {
           />
         </label>
       )}
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">Link (opcional)</span>
         <input
           type="text"
@@ -232,7 +232,7 @@ function WorkForm(props: {
           className={fieldClass}
         />
       </label>
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">Status</span>
         <select
           value={status}

@@ -62,7 +62,7 @@ function TagFields(props: {
   }
 
   return (
-    <div role="group" aria-labelledby={titleId} className="flex flex-col gap-3">
+    <div role="group" aria-labelledby={titleId} className="flex flex-col gap-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <span
           id={titleId}
@@ -83,7 +83,7 @@ function TagFields(props: {
         (level, index) =>
           level &&
           level.options.length > 0 && (
-            <label key={level.label} className="flex flex-col gap-1.5">
+            <label key={level.label} className="flex flex-col gap-2">
               <span className="text-sm text-tinta-suave">{level.label}</span>
               <select
                 value={

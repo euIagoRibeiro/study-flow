@@ -233,13 +233,13 @@ function SelectionForm(props: {
     <form
       onSubmit={handleSubmit}
       aria-label={label}
-      className="flex flex-col gap-3 py-2 pr-2"
+      className="flex flex-col gap-4 py-2 pr-2"
     >
       <p className="font-texto text-meta text-tinta-suave">{props.note}</p>
       {selection && (
         <p className="text-sm font-semibold">Grava ao tocar em Salvar</p>
       )}
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">Nome da seleção</span>
         <input
           type="text"
@@ -264,7 +264,7 @@ function SelectionForm(props: {
       {!selection && (
         // min-w-0: fieldset tem largura mínima = conteúdo (ver MeasureForm)
         <fieldset className="flex min-w-0 flex-col gap-2">
-          <legend className="mb-1.5 text-sm text-tinta-suave">Opções</legend>
+          <legend className="mb-2 text-sm text-tinta-suave">Opções</legend>
           {draftOptions.map((option, index) => (
             <div key={index} className="flex gap-2">
               <input

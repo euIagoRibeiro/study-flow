@@ -214,8 +214,8 @@ function TimeEntryEditForm(props: {
       {/* Sempre empilhado: o form vive dentro de um cartão, e na linha única
           (antes, a partir de sm) os campos de data não encolhiam e empurravam
           o Salvar pra fora do cartão */}
-      <div className="flex flex-col gap-3">
-        <label className="flex flex-col gap-1.5">
+      <div className="flex flex-col gap-4">
+        <label className="flex flex-col gap-2">
           <span className="text-sm text-tinta-suave">Início</span>
           <input
             type="datetime-local"
@@ -225,7 +225,7 @@ function TimeEntryEditForm(props: {
             className={fieldClass}
           />
         </label>
-        <label className="flex flex-col gap-1.5">
+        <label className="flex flex-col gap-2">
           <span className="text-sm text-tinta-suave">Fim</span>
           <input
             type="datetime-local"
@@ -236,7 +236,7 @@ function TimeEntryEditForm(props: {
           />
         </label>
         {onPath.length + general.length > 0 && (
-          <div data-session-choices="" className="flex flex-col gap-3">
+          <div data-session-choices="" className="flex flex-col gap-4">
             <p className="text-sm text-tinta-suave">
               O que você não mudar segue o registro.
             </p>

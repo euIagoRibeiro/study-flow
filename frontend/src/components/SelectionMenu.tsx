@@ -35,7 +35,7 @@ function SelectionMenu(props: {
   return (
     <div
       data-selection-menu
-      className="flex flex-col gap-1.5"
+      className="flex flex-col gap-2"
       onKeyDown={(event) => {
         if (event.key === 'Escape' && open) {
           event.preventDefault()

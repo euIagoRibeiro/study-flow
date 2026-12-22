@@ -23,7 +23,7 @@ function SetFields(props: {
 }) {
   return (
     <div className="grid grid-cols-2 gap-2">
-      <label className="flex min-w-0 flex-col gap-1.5">
+      <label className="flex min-w-0 flex-col gap-2">
         <span className="text-sm text-tinta-suave">Reps</span>
         <input
           type="text"
@@ -33,7 +33,7 @@ function SetFields(props: {
           className={`min-w-0 ${fieldClass}`}
         />
       </label>
-      <label className="flex min-w-0 flex-col gap-1.5">
+      <label className="flex min-w-0 flex-col gap-2">
         <span className="text-sm text-tinta-suave">Kg</span>
         <input
           type="text"
@@ -475,7 +475,7 @@ function WorkoutSection(props: {
       )}
       {picking && confirming === null && (
         <div className="flex flex-col gap-2">
-          <label className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-2">
             <span className="text-sm text-tinta-suave">Buscar exercício</span>
             <input
               type="text"

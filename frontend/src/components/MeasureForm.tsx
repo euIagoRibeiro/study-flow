@@ -164,10 +164,10 @@ function MeasureForm(props: {
     <form
       onSubmit={handleSubmit}
       aria-label={`Medida de ${props.tag.name}`}
-      className="flex flex-col gap-3 py-2 pr-2"
+      className="flex flex-col gap-4 py-2 pr-2"
     >
       <p className="font-texto text-meta text-tinta-suave">{props.note}</p>
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">O que se mede (plural)</span>
         <input
           type="text"
@@ -179,7 +179,7 @@ function MeasureForm(props: {
           className={fieldClass}
         />
       </label>
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">No singular</span>
         <input
           type="text"
@@ -203,7 +203,7 @@ function MeasureForm(props: {
       {/* min-w-0: fieldset tem largura mínima = conteúdo por padrão do
           navegador, e vazava do cartão em 320–375px (medido) */}
       <fieldset className="flex min-w-0 flex-col gap-2">
-        <legend className="mb-1.5 text-sm text-tinta-suave">
+        <legend className="mb-2 text-sm text-tinta-suave">
           Tipos (opcional)
         </legend>
         {measure

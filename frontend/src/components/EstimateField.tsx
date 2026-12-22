@@ -19,7 +19,7 @@ function EstimateField(props: {
         : ''
 
   return (
-    <label className="flex flex-col gap-1.5">
+    <label className="flex flex-col gap-2">
       <span className="text-sm text-tinta-suave">
         Duração estimada (opcional)
       </span>
@@ -38,7 +38,7 @@ function EstimateField(props: {
         id={noteId}
         aria-live="polite"
         data-estimate-note
-        className="min-h-5 text-sm text-tinta-suave [overflow-wrap:anywhere]"
+        className="-mt-0.5 min-h-5 text-sm text-tinta-suave [overflow-wrap:anywhere]"
       >
         {note}
       </span>

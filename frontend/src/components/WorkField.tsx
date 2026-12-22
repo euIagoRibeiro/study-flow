@@ -37,7 +37,7 @@ function WorkField(props: {
     : []
   return (
     <div data-work-field="" className="flex flex-col gap-1.5">
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">Obra</span>
         <select
           value={missing ? (props.value ?? '') : (chosen?.id ?? '')}

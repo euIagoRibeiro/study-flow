@@ -479,10 +479,10 @@ function RegistrarForm(props: FormProps & { onDiscard: () => void }) {
     <form
       id={`registrar-${props.taskId}`}
       onSubmit={handleSubmit}
-      className="flex flex-col gap-3"
+      className="flex flex-col gap-4"
     >
       {restored && <DraftNotice onDiscard={props.onDiscard} />}
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">
           O que foi feito (opcional)
         </span>
@@ -493,7 +493,7 @@ function RegistrarForm(props: FormProps & { onDiscard: () => void }) {
           className={textareaClass}
         />
       </label>
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">Quando</span>
         <input
           type="datetime-local"

@@ -102,7 +102,7 @@ function TagCompare(props: {
     <section aria-label="Comparar tags" className="flex flex-col gap-3">
       <h2 className="font-titulo text-base font-semibold">Comparar tags</h2>
 
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">Buscar tag</span>
         <input
           ref={input}

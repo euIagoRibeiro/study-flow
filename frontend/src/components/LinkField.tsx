@@ -31,7 +31,7 @@ function LinkField(props: {
     )
   }
   return (
-    <label data-link-field="" className="flex flex-col gap-1.5">
+    <label data-link-field="" className="flex flex-col gap-2">
       <span className="text-sm text-tinta-suave">Link (opcional)</span>
       <input
         ref={input}

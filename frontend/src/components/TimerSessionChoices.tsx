@@ -107,7 +107,7 @@ function TimerSessionChoices(props: {
         />
       </button>
       {open && (
-        <div id={panelId} className="flex flex-col gap-3">
+        <div id={panelId} className="flex flex-col gap-4">
           {props.pathChanged && (
             <p data-timer-path-note="" className="text-sm text-tinta-suave">
               As seleções do caminho novo entram depois de finalizar.

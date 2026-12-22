@@ -50,7 +50,7 @@ function DurationField(props: {
   const checked = sessionEnd(props.startedAt, props.value, props.now)
   return (
     <div data-duration-field="" className="flex flex-col gap-1.5">
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">
           Durou (min, esta sessão)
         </span>

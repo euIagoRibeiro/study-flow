@@ -26,7 +26,7 @@ function NoteField(props: {
   )
   return (
     <div className="flex flex-col gap-1.5">
-      <label className="flex flex-col gap-1.5">
+      <label className="flex flex-col gap-2">
         <span className="text-sm text-tinta-suave">{props.label}</span>
         <textarea
           rows={props.rows ?? 3}

@@ -478,9 +478,9 @@ function EditForm(props: EditProps & { onDiscard: () => void }) {
         <form
           id={`editar-${execution.id}`}
           onSubmit={handleSubmit}
-          className="flex flex-col gap-3"
+          className="flex flex-col gap-4"
         >
-          <label className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-2">
             <span className="text-sm text-tinta-suave">
               O que foi feito (opcional)
             </span>
@@ -491,7 +491,7 @@ function EditForm(props: EditProps & { onDiscard: () => void }) {
               className={textareaClass}
             />
           </label>
-          <label className="flex flex-col gap-1.5">
+          <label className="flex flex-col gap-2">
             <span className="text-sm text-tinta-suave">Quando</span>
             <input
               type="datetime-local"
