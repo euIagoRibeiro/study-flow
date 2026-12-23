@@ -57,4 +57,4 @@ export const tagChipClass =
   'inline-flex max-w-full flex-wrap items-center gap-x-1.5 rounded-controle bg-tinta/[0.07] px-2.5 py-0.5 font-dados text-xs/[1.35] font-medium text-tinta-suave'
 
 export const chipAndamentoClass =
-  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-andamento/[0.13] px-2.5 py-0.5 font-dados text-xs font-medium text-andamento'
+  'inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-andamento/[0.08] px-2.5 py-0.5 font-dados text-xs font-medium text-andamento'
