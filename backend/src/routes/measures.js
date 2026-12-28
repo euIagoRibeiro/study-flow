@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { pool } from '../db.js'
+import { pool, withTransaction } from '../db.js'
 import { isUuid, validate } from '../validation.js'
 
 // Medidas por contexto: a tag declara o que se mede nos registros dela
@@ -141,37 +141,44 @@ measuresRouter.patch('/:id', async (req, res) => {
   const { error, data: changes } = validate(measureChangesSchema, req.body)
   if (error) return res.status(400).json({ error })
 
-  // Desligar o decimal com valor decimal gravado: recusar, nunca arredondar
-  if (changes.allowsDecimal === false) {
-    const decimals = await pool.query(
-      `SELECT 1 FROM execution_measure_values
-       WHERE measure_id = $1 AND quantity <> trunc(quantity) LIMIT 1`,
-      [req.params.id],
-    )
-    if (decimals.rowCount > 0) {
-      return res.status(409).json({
-        error: 'Há registros com decimal nesta medida: corrija-os antes',
-      })
+  const outcome = await withTransaction(async (client) => {
+    // Desligar o decimal com valor decimal gravado: recusar, nunca arredondar
+    if (changes.allowsDecimal === false) {
+      const decimals = await client.query(
+        `SELECT 1 FROM execution_measure_values
+         WHERE measure_id = $1 AND quantity <> trunc(quantity) LIMIT 1`,
+        [req.params.id],
+      )
+      if (decimals.rowCount > 0) {
+        return {
+          status: 409,
+          body: {
+            error: 'Há registros com decimal nesta medida: corrija-os antes',
+          },
+        }
+      }
     }
-  }
-  const result = await pool.query(
-    `UPDATE measures
-     SET name           = COALESCE($1, name),
-         singular       = COALESCE($2, singular),
-         allows_decimal = COALESCE($3, allows_decimal),
-         active         = COALESCE($4, active)
-     WHERE id = $5
-     RETURNING id`,
-    [
-      changes.name ?? null,
-      changes.singular ?? null,
-      changes.allowsDecimal ?? null,
-      changes.active ?? null,
-      req.params.id,
-    ],
-  )
-  if (result.rowCount === 0) return res.status(404).json({ error: NOT_FOUND })
-  res.json(await findMeasure(pool, req.params.id))
+    const result = await client.query(
+      `UPDATE measures
+       SET name           = COALESCE($1, name),
+           singular       = COALESCE($2, singular),
+           allows_decimal = COALESCE($3, allows_decimal),
+           active         = COALESCE($4, active)
+       WHERE id = $5
+       RETURNING id`,
+      [
+        changes.name ?? null,
+        changes.singular ?? null,
+        changes.allowsDecimal ?? null,
+        changes.active ?? null,
+        req.params.id,
+      ],
+    )
+    if (result.rowCount === 0)
+      return { status: 404, body: { error: NOT_FOUND } }
+    return { status: 200, body: await findMeasure(client, req.params.id) }
+  })
+  res.status(outcome.status).json(outcome.body)
 })
 
 // Só nunca usada; os tipos (também nunca usados) vão junto. Usada: arquivar
@@ -233,10 +240,12 @@ measuresRouter.post('/:id/kinds', async (req, res) => {
   const { error, data: kind } = validate(kindSchema, req.body)
   if (error) return res.status(400).json({ error })
   try {
-    const result = await pool.query(
-      `INSERT INTO measure_kinds (measure_id, name) VALUES ($1, $2)
-       RETURNING ${KIND_COLUMNS}`,
-      [req.params.id, kind.name],
+    const result = await withTransaction((client) =>
+      client.query(
+        `INSERT INTO measure_kinds (measure_id, name) VALUES ($1, $2)
+         RETURNING ${KIND_COLUMNS}`,
+        [req.params.id, kind.name],
+      ),
     )
     res.status(201).json(result.rows[0])
   } catch (err) {
@@ -257,12 +266,14 @@ measureKindsRouter.patch('/:id', async (req, res) => {
   const { error, data: changes } = validate(kindChangesSchema, req.body)
   if (error) return res.status(400).json({ error })
   try {
-    const result = await pool.query(
-      `UPDATE measure_kinds
-       SET name = COALESCE($1, name), active = COALESCE($2, active)
-       WHERE id = $3
-       RETURNING ${KIND_COLUMNS}`,
-      [changes.name ?? null, changes.active ?? null, req.params.id],
+    const result = await withTransaction((client) =>
+      client.query(
+        `UPDATE measure_kinds
+         SET name = COALESCE($1, name), active = COALESCE($2, active)
+         WHERE id = $3
+         RETURNING ${KIND_COLUMNS}`,
+        [changes.name ?? null, changes.active ?? null, req.params.id],
+      ),
     )
     if (result.rowCount === 0) {
       return res.status(404).json({ error: KIND_NOT_FOUND })
@@ -281,9 +292,9 @@ measureKindsRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: KIND_NOT_FOUND })
   }
   try {
-    const result = await pool.query('DELETE FROM measure_kinds WHERE id = $1', [
-      req.params.id,
-    ])
+    const result = await withTransaction((client) =>
+      client.query('DELETE FROM measure_kinds WHERE id = $1', [req.params.id]),
+    )
     if (result.rowCount === 0) {
       return res.status(404).json({ error: KIND_NOT_FOUND })
     }

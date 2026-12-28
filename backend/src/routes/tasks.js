@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { pool } from '../db.js'
+import { pool, withTransaction } from '../db.js'
 import { isUuid, validate } from '../validation.js'
 
 export const tasksRouter = Router()
@@ -44,9 +44,11 @@ tasksRouter.post('/', async (req, res) => {
   const { error, data: task } = validate(newTaskSchema, req.body)
   if (error) return res.status(400).json({ error })
 
-  const result = await pool.query(
-    `INSERT INTO tasks (title, frequency) VALUES ($1, $2) RETURNING ${COLUMNS}`,
-    [task.title, task.frequency],
+  const result = await withTransaction((client) =>
+    client.query(
+      `INSERT INTO tasks (title, frequency) VALUES ($1, $2) RETURNING ${COLUMNS}`,
+      [task.title, task.frequency],
+    ),
   )
   res.status(201).json(result.rows[0])
 })
@@ -58,19 +60,21 @@ tasksRouter.patch('/:id', async (req, res) => {
   const { error, data: changes } = validate(taskChangesSchema, req.body)
   if (error) return res.status(400).json({ error })
 
-  const result = await pool.query(
-    `UPDATE tasks
-     SET title     = COALESCE($1, title),
-         frequency = COALESCE($2, frequency),
-         active    = COALESCE($3, active)
-     WHERE id = $4
-     RETURNING ${COLUMNS}`,
-    [
-      changes.title ?? null,
-      changes.frequency ?? null,
-      changes.active ?? null,
-      req.params.id,
-    ],
+  const result = await withTransaction((client) =>
+    client.query(
+      `UPDATE tasks
+       SET title     = COALESCE($1, title),
+           frequency = COALESCE($2, frequency),
+           active    = COALESCE($3, active)
+       WHERE id = $4
+       RETURNING ${COLUMNS}`,
+      [
+        changes.title ?? null,
+        changes.frequency ?? null,
+        changes.active ?? null,
+        req.params.id,
+      ],
+    ),
   )
   if (result.rowCount === 0) {
     return res.status(404).json({ error: 'Tarefa não encontrada' })

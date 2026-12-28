@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { pool } from '../db.js'
+import { pool, withTransaction } from '../db.js'
 import { isUuid, validate } from '../validation.js'
 
 export const tagsRouter = Router()
@@ -84,34 +84,38 @@ tagsRouter.post('/', async (req, res) => {
   if (error) return res.status(400).json({ error })
 
   try {
-    if (!tag.parentId) {
-      const result = await pool.query(
-        `INSERT INTO tags (name, level) VALUES ($1, 1) RETURNING ${COLUMNS}`,
-        [tag.name],
+    const outcome = await withTransaction(async (client) => {
+      if (!tag.parentId) {
+        const result = await client.query(
+          `INSERT INTO tags (name, level) VALUES ($1, 1) RETURNING ${COLUMNS}`,
+          [tag.name],
+        )
+        return { status: 201, body: result.rows[0] }
+      }
+
+      const parent = await client.query(
+        'SELECT level, active FROM tags WHERE id = $1',
+        [tag.parentId],
       )
-      return res.status(201).json(result.rows[0])
-    }
+      if (parent.rowCount === 0) {
+        return { status: 400, body: { error: 'parentId não existe' } }
+      }
+      if (!parent.rows[0].active) {
+        return {
+          status: 400,
+          body: { error: 'Não dá pra criar subtag de uma tag arquivada' },
+        }
+      }
 
-    const parent = await pool.query(
-      'SELECT level, active FROM tags WHERE id = $1',
-      [tag.parentId],
-    )
-    if (parent.rowCount === 0) {
-      return res.status(400).json({ error: 'parentId não existe' })
-    }
-    if (!parent.rows[0].active) {
-      return res
-        .status(400)
-        .json({ error: 'Não dá pra criar subtag de uma tag arquivada' })
-    }
-
-    const result = await pool.query(
-      `INSERT INTO tags (name, level, parent_id, root_id)
-       SELECT $1, level + 1, id, effective_root FROM tags WHERE id = $2
-       RETURNING ${COLUMNS}`,
-      [tag.name, tag.parentId],
-    )
-    res.status(201).json(result.rows[0])
+      const result = await client.query(
+        `INSERT INTO tags (name, level, parent_id, root_id)
+         SELECT $1, level + 1, id, effective_root FROM tags WHERE id = $2
+         RETURNING ${COLUMNS}`,
+        [tag.name, tag.parentId],
+      )
+      return { status: 201, body: result.rows[0] }
+    })
+    res.status(outcome.status).json(outcome.body)
   } catch (err) {
     if (isDuplicateName(err)) return res.status(409).json({ error: DUPLICATE })
     if (err.code === '23514' && err.constraint === 'tags_level_range') {
@@ -233,9 +237,9 @@ tagsRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: NOT_FOUND })
   }
   try {
-    const result = await pool.query('DELETE FROM tags WHERE id = $1', [
-      req.params.id,
-    ])
+    const result = await withTransaction((client) =>
+      client.query('DELETE FROM tags WHERE id = $1', [req.params.id]),
+    )
     if (result.rowCount === 0) {
       return res.status(404).json({ error: NOT_FOUND })
     }

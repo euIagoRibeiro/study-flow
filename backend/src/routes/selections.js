@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { pool } from '../db.js'
+import { pool, withTransaction } from '../db.js'
 import { isUuid, validate } from '../validation.js'
 
 // Seleções por contexto: lista fechada de opções, declarada numa tag (vale
@@ -581,9 +581,10 @@ selectionOptionsRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: OPTION_NOT_FOUND })
   }
   try {
-    const result = await pool.query(
-      'DELETE FROM selection_options WHERE id = $1',
-      [req.params.id],
+    const result = await withTransaction((client) =>
+      client.query('DELETE FROM selection_options WHERE id = $1', [
+        req.params.id,
+      ]),
     )
     if (result.rowCount === 0) {
       return res.status(404).json({ error: OPTION_NOT_FOUND })

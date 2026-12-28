@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { pool } from '../db.js'
+import { pool, withTransaction } from '../db.js'
 import { isUuid, validate } from '../validation.js'
 
 // Catálogo único de exercícios (A3). O equipamento faz parte do nome:
@@ -53,9 +53,11 @@ exercisesRouter.post('/', async (req, res) => {
   const { error, data } = validate(newExerciseSchema, req.body)
   if (error) return res.status(400).json({ error })
   try {
-    const result = await pool.query(
-      `INSERT INTO exercises (name) VALUES ($1) RETURNING ${COLUMNS}`,
-      [data.name],
+    const result = await withTransaction((client) =>
+      client.query(
+        `INSERT INTO exercises (name) VALUES ($1) RETURNING ${COLUMNS}`,
+        [data.name],
+      ),
     )
     res.status(201).json(result.rows[0])
   } catch (err) {
@@ -76,13 +78,15 @@ exercisesRouter.patch('/:id', async (req, res) => {
   const { error, data: changes } = validate(exerciseChangesSchema, req.body)
   if (error) return res.status(400).json({ error })
   try {
-    const result = await pool.query(
-      `UPDATE exercises
-       SET name   = COALESCE($1, name),
-           active = COALESCE($2, active)
-       WHERE id = $3
-       RETURNING ${COLUMNS}`,
-      [changes.name ?? null, changes.active ?? null, req.params.id],
+    const result = await withTransaction((client) =>
+      client.query(
+        `UPDATE exercises
+         SET name   = COALESCE($1, name),
+             active = COALESCE($2, active)
+         WHERE id = $3
+         RETURNING ${COLUMNS}`,
+        [changes.name ?? null, changes.active ?? null, req.params.id],
+      ),
     )
     if (result.rowCount === 0) {
       return res.status(404).json({ error: NOT_FOUND })
@@ -105,9 +109,9 @@ exercisesRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: NOT_FOUND })
   }
   try {
-    const result = await pool.query('DELETE FROM exercises WHERE id = $1', [
-      req.params.id,
-    ])
+    const result = await withTransaction((client) =>
+      client.query('DELETE FROM exercises WHERE id = $1', [req.params.id]),
+    )
     if (result.rowCount === 0) {
       return res.status(404).json({ error: NOT_FOUND })
     }

@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { pool } from '../db.js'
+import { pool, withTransaction } from '../db.js'
 import {
   checkChoices,
   lockSelectionRows,
@@ -107,14 +107,16 @@ timeEntriesRouter.post('/', async (req, res) => {
   }
 
   try {
-    const result = await pool.query(
-      `INSERT INTO time_entries (task_execution_id, started_at)
-       SELECT id, $2
-       FROM task_executions
-       WHERE id = $1 AND completed_at IS NULL
-       FOR SHARE
-       RETURNING ${COLUMNS}`,
-      [entry.taskExecutionId, entry.startedAt],
+    const result = await withTransaction((client) =>
+      client.query(
+        `INSERT INTO time_entries (task_execution_id, started_at)
+         SELECT id, $2
+         FROM task_executions
+         WHERE id = $1 AND completed_at IS NULL
+         FOR SHARE
+         RETURNING ${COLUMNS}`,
+        [entry.taskExecutionId, entry.startedAt],
+      ),
     )
     if (result.rowCount === 0) {
       return res
@@ -154,36 +156,41 @@ timeEntriesRouter.put('/:id', async (req, res) => {
     // O cast é obrigatório: sozinho no IS NOT NULL, o Postgres não deduz o
     // tipo de $2 (erro 42P08, testado). Estimada: só pelo registro, que é
     // a âncora dela
-    const result = await pool.query(
-      `UPDATE time_entries
-       SET started_at = $1, ended_at = $2
-       WHERE id = $3
-         AND NOT estimated
-         AND ($2::timestamptz IS NOT NULL OR EXISTS (
-           SELECT 1 FROM task_executions
-           WHERE id = time_entries.task_execution_id AND completed_at IS NULL
-         ))
-       RETURNING ${COLUMNS}`,
-      [changes.startedAt, changes.endedAt, req.params.id],
-    )
-    if (result.rowCount === 0) {
-      const exists = await pool.query(
+    const outcome = await withTransaction(async (client) => {
+      const result = await client.query(
+        `UPDATE time_entries
+         SET started_at = $1, ended_at = $2
+         WHERE id = $3
+           AND NOT estimated
+           AND ($2::timestamptz IS NOT NULL OR EXISTS (
+             SELECT 1 FROM task_executions
+             WHERE id = time_entries.task_execution_id AND completed_at IS NULL
+           ))
+         RETURNING ${COLUMNS}`,
+        [changes.startedAt, changes.endedAt, req.params.id],
+      )
+      if (result.rowCount > 0) return { status: 200, body: result.rows[0] }
+      const exists = await client.query(
         'SELECT estimated FROM time_entries WHERE id = $1',
         [req.params.id],
       )
       if (exists.rowCount === 0) {
-        return res.status(404).json({ error: 'Sessão não encontrada' })
+        return { status: 404, body: { error: 'Sessão não encontrada' } }
       }
       if (exists.rows[0].estimated) {
-        return res.status(400).json({
-          error: 'Sessão estimada: ajuste a duração no registro',
-        })
+        return {
+          status: 400,
+          body: { error: 'Sessão estimada: ajuste a duração no registro' },
+        }
       }
-      return res.status(400).json({
-        error: 'Só dá pra reabrir sessão de uma execução em andamento',
-      })
-    }
-    res.json(result.rows[0])
+      return {
+        status: 400,
+        body: {
+          error: 'Só dá pra reabrir sessão de uma execução em andamento',
+        },
+      }
+    })
+    res.status(outcome.status).json(outcome.body)
   } catch (err) {
     if (isRunningConflict(err)) {
       return res.status(409).json({ error: CONFLICT_ERROR })
@@ -199,25 +206,29 @@ timeEntriesRouter.patch('/:id', async (req, res) => {
   }
   const { error, data } = validate(noteChangeSchema, req.body)
   if (error) return res.status(400).json({ error })
-  const result = await pool.query(
-    `UPDATE time_entries SET note = $1
-     WHERE id = $2 AND NOT estimated
-     RETURNING ${COLUMNS}`,
-    [data.note, req.params.id],
-  )
-  if (result.rowCount === 0) {
-    const exists = await pool.query(
+  const outcome = await withTransaction(async (client) => {
+    const result = await client.query(
+      `UPDATE time_entries SET note = $1
+       WHERE id = $2 AND NOT estimated
+       RETURNING ${COLUMNS}`,
+      [data.note, req.params.id],
+    )
+    if (result.rowCount > 0) return { status: 200, body: result.rows[0] }
+    const exists = await client.query(
       'SELECT 1 FROM time_entries WHERE id = $1',
       [req.params.id],
     )
     if (exists.rowCount === 0) {
-      return res.status(404).json({ error: 'Sessão não encontrada' })
+      return { status: 404, body: { error: 'Sessão não encontrada' } }
     }
-    return res.status(400).json({
-      error: 'Sessão estimada não tem nota: use a descrição do registro',
-    })
-  }
-  res.json(result.rows[0])
+    return {
+      status: 400,
+      body: {
+        error: 'Sessão estimada não tem nota: use a descrição do registro',
+      },
+    }
+  })
+  res.status(outcome.status).json(outcome.body)
 })
 
 const NOT_FOUND = 'Sessão não encontrada'

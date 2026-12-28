@@ -1,6 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
-import { pool } from '../db.js'
+import { pool, withTransaction } from '../db.js'
 import { isUuid, urlField, validate } from '../validation.js'
 
 // Obras (O2a): catálogo do que se acompanha em vários registros. O tipo é o
@@ -182,25 +182,28 @@ worksRouter.post('/', async (req, res) => {
   const work = { measureId: null, total: null, url: null, ...data }
 
   try {
-    await checkChoice(pool, 'tags', work.defaultTagId, 'A tag')
-    await checkChoice(pool, 'tasks', work.defaultTaskId, 'A tarefa')
-    await checkMeasure(pool, work, true)
-    const result = await pool.query(
-      `INSERT INTO works
-         (title, status, default_tag_id, default_task_id, measure_id, total, url)
-       VALUES ($1, COALESCE($2::work_status, 'em_andamento'), $3, $4, $5, $6, $7)
-       RETURNING id`,
-      [
-        work.title,
-        work.status ?? null,
-        work.defaultTagId,
-        work.defaultTaskId,
-        work.measureId,
-        work.total,
-        work.url,
-      ],
-    )
-    res.status(201).json(await findWork(pool, result.rows[0].id))
+    const created = await withTransaction(async (client) => {
+      await checkChoice(client, 'tags', work.defaultTagId, 'A tag')
+      await checkChoice(client, 'tasks', work.defaultTaskId, 'A tarefa')
+      await checkMeasure(client, work, true)
+      const result = await client.query(
+        `INSERT INTO works
+           (title, status, default_tag_id, default_task_id, measure_id, total, url)
+         VALUES ($1, COALESCE($2::work_status, 'em_andamento'), $3, $4, $5, $6, $7)
+         RETURNING id`,
+        [
+          work.title,
+          work.status ?? null,
+          work.defaultTagId,
+          work.defaultTaskId,
+          work.measureId,
+          work.total,
+          work.url,
+        ],
+      )
+      return findWork(client, result.rows[0].id)
+    })
+    res.status(201).json(created)
   } catch (err) {
     const known = writeError(err)
     if (known) return res.status(known.status).json({ error: known.error })
@@ -282,9 +285,9 @@ worksRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: NOT_FOUND })
   }
   try {
-    const result = await pool.query('DELETE FROM works WHERE id = $1', [
-      req.params.id,
-    ])
+    const result = await withTransaction((client) =>
+      client.query('DELETE FROM works WHERE id = $1', [req.params.id]),
+    )
     if (result.rowCount === 0) {
       return res.status(404).json({ error: NOT_FOUND })
     }
