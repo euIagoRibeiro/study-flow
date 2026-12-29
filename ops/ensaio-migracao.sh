@@ -5,8 +5,9 @@
 #   BACKUP_FILE   um arquivo específico (vale mais que BACKUP_DIR)
 #   AGE_IDENTITY  o arquivo da chave PRIVADA age
 #   RESTORE_URL   o servidor descartável (banco de manutenção; o ensaio cria um banco novo e o apaga no fim)
-#   MIGRATION_FILE  a migration (padrão: a 0016). O nome escolhe o PERFIL das checagens (0016 ou 0017); outro nome é recusado
-#   EXPECT_RLS / EXPECT_RLS_AFTER  tabelas, com RLS, políticas antes e depois (0016: 17 17 34 nos dois; 0017: 17 17 34 e 18 18 36)
+#   MIGRATION_FILE  a migration (padrão: a 0016). O nome escolhe o PERFIL das checagens (0016, 0017 ou 0018); outro nome é recusado
+#   EXPECT_RLS / EXPECT_RLS_AFTER  tabelas, com RLS, políticas antes e depois (0016: 17 17 34 nos dois; 0017: 17 17 34 e 18 18 36;
+#                 0018: 18 18 36 e 19 19 39)
 #   CASES_FILE    opcional: casos de banco que rodam em BEGIN ... ROLLBACK depois da migration
 #   ENSAIO_ACEITA_ANTIGO=1  aceita backup com mais de 48 h;  KEEP_DB=1  não apaga o banco do ensaio
 # Confere, cada checagem com o próprio rótulo (todas rodam, e o fim lista as reprovadas):
@@ -17,6 +18,10 @@
 #   índices, unicidade em time_entries, RLS e as 2 políticas, privilégios (API lê e grava, backup só lê, ninguém mais),
 #   sonda de escrita da API (chega até a FK) e do backup (recusada), tabela nova vazia, RLS 18 18 36, e contagem e md5
 #   das 17 tabelas antigas iguais antes e depois (sem filtrar coluna nenhuma)
+#   perfil 0018 (tabela activity_events, só inserção): colunas (identity), constraints pelo nome (validadas, a lista de 50 ações, a FK
+#   do undo_of), índices e definições, os 2 triggers, RLS e as 3 políticas, privilégios da tabela (API lê e insere, backup lê) e da
+#   sequência (API nada, backup lê), ninguém mais nas duas ACLs, sondas (a API insere e é recusada em UPDATE e DELETE; o backup é
+#   recusado no INSERT e lê a sequência; o dono recebe o erro do trigger), tabela vazia, RLS 19 19 39, e as 18 tabelas antigas iguais
 # Nada aqui imprime dado do banco: só nomes de tabela, contagens, e linhas "ERROR:" (nunca DETAIL nem CONTEXT)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
@@ -31,7 +36,8 @@ MIGRATION_FILE=${MIGRATION_FILE:-/migrations/0016_add_note_to_time_entries.sql}
 case "$(basename "$MIGRATION_FILE")" in
   0016_*) PROFILE=0016; IGNORE_KEY=note; NEW_TABLES=''; EXPECT_RLS=${EXPECT_RLS:-17 17 34}; EXPECT_RLS_AFTER=${EXPECT_RLS_AFTER:-$EXPECT_RLS} ;;
   0017_*) PROFILE=0017; IGNORE_KEY=''; NEW_TABLES='time_entry_selections'; EXPECT_RLS=${EXPECT_RLS:-17 17 34}; EXPECT_RLS_AFTER=${EXPECT_RLS_AFTER:-18 18 36} ;;
-  *) fail "sem perfil de checagem pra essa migration (só 0016 e 0017): $(basename "$MIGRATION_FILE")" ;;
+  0018_*) PROFILE=0018; IGNORE_KEY=''; NEW_TABLES='activity_events'; EXPECT_RLS=${EXPECT_RLS:-18 18 36}; EXPECT_RLS_AFTER=${EXPECT_RLS_AFTER:-19 19 39} ;;
+  *) fail "sem perfil de checagem pra essa migration (só 0016, 0017 e 0018): $(basename "$MIGRATION_FILE")" ;;
 esac
 MAX_AGE_HOURS=48
 
@@ -119,7 +125,13 @@ if [ "$PROFILE" = 0016 ]; then
 else
   [ "$has_note" = 1 ] || fail "o backup é anterior à 0016 (sem a coluna note): aplique a 0016 antes"
   has_table=$(q -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'time_entry_selections'")
-  [ "$has_table" = 0 ] || fail "o backup já tem a tabela time_entry_selections: a migration já foi aplicada no banco de origem"
+  if [ "$PROFILE" = 0017 ]; then
+    [ "$has_table" = 0 ] || fail "o backup já tem a tabela time_entry_selections: a migration já foi aplicada no banco de origem"
+  else
+    [ "$has_table" = 1 ] || fail "o backup é anterior à 0017 (sem a tabela time_entry_selections): aplique a 0017 antes"
+    has_events=$(q -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'activity_events'")
+    [ "$has_events" = 0 ] || fail "o backup já tem a tabela activity_events: a migration já foi aplicada no banco de origem"
+  fi
 fi
 rls_before=$(rls_counts)
 [ "$rls_before" = "$EXPECT_RLS" ] || fail "antes: tabelas, com RLS, políticas = $rls_before (esperado $EXPECT_RLS)"
@@ -133,11 +145,16 @@ if ! psql "$target" -X -q -1 -v ON_ERROR_STOP=1 -f "$MIGRATION_FILE" >/dev/null 
   if [ "$PROFILE" = 0016 ]; then
     left=$(q -c "SELECT count(*) FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'time_entries' AND column_name = 'note'")
     [ "$left" = 0 ] || problem "migration não atômica: a coluna note ficou depois do erro"
-  else
+  elif [ "$PROFILE" = 0017 ]; then
     left=$(q -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'time_entry_selections'")
     [ "$left" = 0 ] || problem "migration não atômica: a tabela time_entry_selections ficou depois do erro"
     left=$(q -c "SELECT count(*) FROM pg_constraint WHERE conname = 'time_entries_id_execution_estimated_key'")
     [ "$left" = 0 ] || problem "migration não atômica: a unicidade em time_entries ficou depois do erro"
+  else
+    left=$(q -c "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname = 'activity_events'")
+    [ "$left" = 0 ] || problem "migration não atômica: a tabela activity_events ficou depois do erro"
+    left=$(q -c "SELECT count(*) FROM pg_proc p JOIN pg_namespace n ON n.oid = p.pronamespace WHERE n.nspname = 'public' AND p.proname IN ('activity_events_fill', 'activity_events_insert_only')")
+    [ "$left" = 0 ] || problem "migration não atômica: as funções dos triggers de activity_events ficaram depois do erro"
   fi
   [ "${#problems[@]}" -eq 0 ] || fail "A migration falhou e deixou rastro"
   fail "A migration falhou: nada foi aplicado (a transação do -1 desfez tudo)"
@@ -166,7 +183,7 @@ api_write=$(q -c "SELECT has_column_privilege('studyflow_api', 'public.time_entr
 api_read=$(q -c "SET ROLE studyflow_api; SELECT count(*) || ' ' || count(note) FROM public.time_entries" 2>/dev/null | tail -n 1 || true)
 # (só o 1º número conta aqui: quantas notas há é a checagem "notas", e uma não pode reprovar a outra)
 [ "${api_read%% *}" = "$sessions_before" ] || problem "leitura de note pelo studyflow_api sob RLS: '${api_read:-erro}' (esperado $sessions_before sessões visíveis)"
-else
+elif [ "$PROFILE" = 0017 ]; then
 # ---- perfil 0017: a tabela time_entry_selections
 T=public.time_entry_selections
 cols=$(q -c "SELECT coalesce(string_agg(column_name || ':' || data_type || ':' || is_nullable || ':' || is_generated, ',' ORDER BY ordinal_position), '') FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'time_entry_selections'")
@@ -223,6 +240,71 @@ backup_read=$(q -c "SET ROLE studyflow_backup; SELECT count(*) FROM public.time_
 [ "$backup_read" = 0 ] || problem "leitura de time_entry_selections pelo studyflow_backup: '${backup_read:-erro}' (esperado 0 linhas)"
 rows=$(q -c "SELECT count(*) FROM public.time_entry_selections" 2>/dev/null || echo ERRO)
 [ "$rows" = 0 ] || problem "time_entry_selections nasce com $rows linhas (esperado 0)"
+else
+# ---- perfil 0018: a tabela activity_events (só inserção)
+T=public.activity_events
+S=public.activity_events_id_seq
+cols=$(q -c "SELECT coalesce(string_agg(column_name || ':' || data_type || ':' || is_nullable || ':' || is_identity || ':' || coalesce(identity_generation, '-'), ',' ORDER BY ordinal_position), '') FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'activity_events'")
+want_cols='id:bigint:NO:YES:ALWAYS,occurred_at:timestamp with time zone:NO:NO:-,tx:bigint:NO:NO:-,action:text:NO:NO:-,entity:text:NO:NO:-,entity_id:uuid:NO:NO:-,execution_id:uuid:YES:NO:-,before:jsonb:YES:NO:-,after:jsonb:YES:NO:-,undo_of:bigint:YES:NO:-'
+[ "$cols" = "$want_cols" ] || problem "colunas de activity_events: '${cols:-ausente}'"
+
+cons=$(q -c "SELECT coalesce(string_agg(conname || ':' || contype::text || ':' || convalidated::int::text || ':' || CASE WHEN contype = 'f' THEN confdeltype::text || confupdtype::text || condeferrable::int::text || condeferred::int::text ELSE '-' END, ',' ORDER BY conname COLLATE \"C\"), '') FROM pg_constraint WHERE conrelid = '$T'::regclass")
+want_cons='activity_events_action_entity:c:1:-,activity_events_action_valid:c:1:-,activity_events_after_object:c:1:-,activity_events_before_object:c:1:-,activity_events_entity_valid:c:1:-,activity_events_execution:c:1:-,activity_events_no_text:c:1:-,activity_events_pkey:p:1:-,activity_events_sides:c:1:-,activity_events_size:c:1:-,activity_events_undo_of:f:1:ra00,activity_events_undo_order:c:1:-'
+[ "$cons" = "$want_cons" ] || problem "constraints de activity_events (nome, tipo, validada, apagar/atualizar/adiável): '${cons:-nenhuma}'"
+actions=$(q -c "SELECT count(*) FROM regexp_matches((SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid = '$T'::regclass AND conname = 'activity_events_action_valid'), '''([a-z_]+\.[a-z_]+)''', 'g')")
+[ "$actions" = 50 ] || problem "lista de ações de activity_events: $actions (esperado 50)"
+
+idx=$(q -c "SELECT coalesce(string_agg(indexname, ',' ORDER BY indexname COLLATE \"C\"), '') FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'activity_events'")
+[ "$idx" = 'activity_events_entity_idx,activity_events_occurred_idx,activity_events_pkey,activity_events_undo_once' ] || problem "índices de activity_events: '${idx:-nenhum}'"
+defs=$(q -c "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' AND tablename = 'activity_events' AND ((indexname = 'activity_events_occurred_idx' AND indexdef ~ '\(occurred_at DESC, id DESC\)') OR (indexname = 'activity_events_entity_idx' AND indexdef ~ '\(entity, entity_id, occurred_at DESC\)') OR (indexname = 'activity_events_undo_once' AND indexdef ~ '^CREATE UNIQUE INDEX .*\(undo_of\) WHERE \(undo_of IS NOT NULL\)$'))")
+[ "$defs" = 3 ] || problem "definições dos índices de activity_events: só $defs das 3 conferem"
+# tgtype: linha 1, antes 2, insert 4, delete 8, update 16
+trg=$(q -c "SELECT coalesce(string_agg(tgname || ':' || tgtype || ':' || tgenabled::text, ',' ORDER BY tgname), '') FROM pg_trigger WHERE tgrelid = '$T'::regclass AND NOT tgisinternal")
+[ "$trg" = 'activity_events_fill:7:O,activity_events_insert_only:27:O' ] || problem "triggers de activity_events: '${trg:-nenhum}'"
+
+rls=$(q -c "SELECT c.relrowsecurity::int || ' ' || coalesce((SELECT string_agg(polname, ',' ORDER BY polname COLLATE \"C\") FROM pg_policy WHERE polrelid = c.oid), '') FROM pg_class c WHERE c.oid = '$T'::regclass")
+[ "$rls" = '1 api_insercao,api_leitura,backup_leitura' ] || problem "RLS e políticas de activity_events: '${rls:-ausente}' (esperado: ligado, api_insercao, api_leitura e backup_leitura)"
+pol=$(q -c "SELECT count(*) FROM pg_policy p WHERE p.polrelid = '$T'::regclass AND ((p.polname = 'api_leitura' AND p.polcmd = 'r' AND p.polroles = ARRAY['studyflow_api'::regrole::oid] AND pg_get_expr(p.polqual, p.polrelid) = 'true') OR (p.polname = 'api_insercao' AND p.polcmd = 'a' AND p.polroles = ARRAY['studyflow_api'::regrole::oid] AND pg_get_expr(p.polwithcheck, p.polrelid) = 'true') OR (p.polname = 'backup_leitura' AND p.polcmd = 'r' AND p.polroles = ARRAY['studyflow_backup'::regrole::oid] AND pg_get_expr(p.polqual, p.polrelid) = 'true'))")
+[ "$pol" = 3 ] || problem "políticas de activity_events: só $pol das 3 têm o papel, o comando e o predicado esperados"
+
+priv=$(q -c "SELECT has_table_privilege('studyflow_api', '$T', 'SELECT')::int::text || has_table_privilege('studyflow_api', '$T', 'INSERT')::int::text || has_table_privilege('studyflow_api', '$T', 'UPDATE')::int::text || has_table_privilege('studyflow_api', '$T', 'DELETE')::int::text || has_table_privilege('studyflow_api', '$T', 'TRUNCATE')::int::text || ' ' || has_table_privilege('studyflow_backup', '$T', 'SELECT')::int::text || has_table_privilege('studyflow_backup', '$T', 'INSERT')::int::text || has_table_privilege('studyflow_backup', '$T', 'UPDATE')::int::text || has_table_privilege('studyflow_backup', '$T', 'DELETE')::int::text")
+[ "$priv" = '11000 1000' ] || problem "privilégios de activity_events (API: ler, inserir, alterar, apagar, truncar; backup: ler, inserir, alterar, apagar): '$priv' (esperado 11000 1000)"
+seqpriv=$(q -c "SELECT has_sequence_privilege('studyflow_api', '$S', 'SELECT')::int::text || has_sequence_privilege('studyflow_api', '$S', 'USAGE')::int::text || has_sequence_privilege('studyflow_api', '$S', 'UPDATE')::int::text || ' ' || has_sequence_privilege('studyflow_backup', '$S', 'SELECT')::int::text || has_sequence_privilege('studyflow_backup', '$S', 'USAGE')::int::text || has_sequence_privilege('studyflow_backup', '$S', 'UPDATE')::int::text")
+[ "$seqpriv" = '000 100' ] || problem "privilégios da sequência de activity_events (API: ler, usar, alterar; backup: ler, usar, alterar): '$seqpriv' (esperado 000 100)"
+others=$(q -c "SELECT count(*) FROM pg_class c CROSS JOIN LATERAL aclexplode(c.relacl) a WHERE c.oid IN ('$T'::regclass, '$S'::regclass) AND a.grantee NOT IN (c.relowner, 'studyflow_api'::regrole::oid, 'studyflow_backup'::regrole::oid)")
+[ "$others" = 0 ] || problem "activity_events ou a sequência dá privilégio a outro papel (PUBLIC, anon, authenticated, service_role...): $others"
+
+# Sondas, cada uma numa transação desfeita; só a linha ERROR: aparece (nunca DETAIL nem dado)
+EVENT="INSERT INTO public.activity_events (action, entity, entity_id, after) VALUES ('tarefa.criada', 'tarefa', gen_random_uuid(), '{\"title\": \"sonda\"}')"
+probe18() {
+  psql "$target" -X -q -A -t -v ON_ERROR_STOP=0 <<SQL 2>&1 | grep -E 'ERROR:' | head -n 1 || true
+BEGIN;
+$1
+${2:+SET LOCAL ROLE $2;}
+$3;
+ROLLBACK;
+SQL
+}
+p=$(probe18 '' studyflow_api "$EVENT")
+[ -z "$p" ] || problem "sonda de inserção do studyflow_api: '$p' (esperado: inserir sem erro)"
+p=$(probe18 "$EVENT;" studyflow_api 'UPDATE public.activity_events SET action = action')
+case "$p" in *'permission denied'*) ;; *) problem "sonda de UPDATE do studyflow_api: '${p:-sem erro}' (esperado: permission denied)" ;; esac
+p=$(probe18 "$EVENT;" studyflow_api 'DELETE FROM public.activity_events')
+case "$p" in *'permission denied'*) ;; *) problem "sonda de DELETE do studyflow_api: '${p:-sem erro}' (esperado: permission denied)" ;; esac
+p=$(probe18 '' studyflow_backup "$EVENT")
+case "$p" in *'permission denied'*) ;; *) problem "sonda de inserção do studyflow_backup: '${p:-sem erro}' (esperado: permission denied)" ;; esac
+p=$(probe18 '' studyflow_backup 'SELECT last_value, is_called FROM public.activity_events_id_seq')
+[ -z "$p" ] || problem "sonda de leitura da sequência pelo studyflow_backup: '$p' (esperado: ler sem erro; o pg_dump precisa)"
+p=$(probe18 "$EVENT;" '' 'UPDATE public.activity_events SET action = action')
+case "$p" in *'só aceita inserção'*) ;; *) problem "sonda do dono (UPDATE): '${p:-sem erro}' (esperado: o erro do trigger, só aceita inserção)" ;; esac
+p=$(probe18 "$EVENT;" '' 'DELETE FROM public.activity_events')
+case "$p" in *'só aceita inserção'*) ;; *) problem "sonda do dono (DELETE): '${p:-sem erro}' (esperado: o erro do trigger, só aceita inserção)" ;; esac
+api_read=$(q -c "SET ROLE studyflow_api; SELECT count(*) FROM public.activity_events" 2>/dev/null | tail -n 1 || true)
+[ "$api_read" = 0 ] || problem "leitura de activity_events pelo studyflow_api sob RLS: '${api_read:-erro}' (esperado 0 linhas)"
+backup_read=$(q -c "SET ROLE studyflow_backup; SELECT count(*) FROM public.activity_events" 2>/dev/null | tail -n 1 || true)
+[ "$backup_read" = 0 ] || problem "leitura de activity_events pelo studyflow_backup: '${backup_read:-erro}' (esperado 0 linhas)"
+rows=$(q -c "SELECT count(*) FROM public.activity_events" 2>/dev/null || echo ERRO)
+[ "$rows" = 0 ] || problem "activity_events nasce com $rows linhas (esperado 0)"
 fi
 
 rls_after=$(rls_counts)

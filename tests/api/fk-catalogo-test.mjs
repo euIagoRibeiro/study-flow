@@ -79,8 +79,11 @@ const SEM_TRADUCAO = {
   selection_options_selection: 'POST /selection-options trava a seleção antes de inserir: faz fila com o DELETE',
 }
 // LISTA ABERTA: sem rota de apagar hoje. Quando o "Descartar registro" chegar, a
-// tabela entra em ROUTES com as FKs que ele puder encontrar
-const SEM_ROTA = ['task_executions', 'tasks', 'execution_exercises', 'execution_measures', 'execution_workouts', 'task_execution_tags']
+// tabela entra em ROUTES com as FKs que ele puder encontrar.
+// activity_events (0018) nunca terá rota de apagar: é só de inserção (o trigger recusa DELETE), e a FK que a tem como alvo
+// é o undo_of para ela mesma
+const SEM_ROTA = ['task_executions', 'tasks', 'execution_exercises', 'execution_measures', 'execution_workouts', 'task_execution_tags',
+  'activity_events']
 
 const hold = await pool.connect()
 try {

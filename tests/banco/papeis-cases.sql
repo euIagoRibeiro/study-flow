@@ -30,7 +30,7 @@ END $$ LANGUAGE plpgsql;
 -- muda de propósito com tabela nova (que precisa entrar com as políticas).
 -- Sem exceções: as migrations são aplicadas à mão, não há tabela de controle
 INSERT INTO resultado
-SELECT 'A1. public tem 18 tabelas', count(*) = 18, count(*) || ' tabelas'
+SELECT 'A1. public tem 19 tabelas', count(*) = 19, count(*) || ' tabelas'
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
 
@@ -40,9 +40,10 @@ SELECT 'A2. toda tabela de public com RLS ligado', count(*) > 0 AND bool_and(c.r
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
 
--- api_todas: FOR ALL, só para studyflow_api, USING e WITH CHECK true
+-- api_todas: FOR ALL, só para studyflow_api, USING e WITH CHECK true. Exceção NOMEADA: activity_events (0018) é só inserção, com
+-- api_leitura e api_insercao no lugar (A8)
 INSERT INTO resultado
-SELECT 'A3. toda tabela de public com a política api_todas', count(*) > 0 AND bool_and(p.ok),
+SELECT 'A3. toda tabela de public (menos activity_events) com a política api_todas', count(*) > 0 AND bool_and(p.ok),
   coalesce('sem: ' || string_agg(c.relname, ', ' ORDER BY c.relname) FILTER (WHERE NOT p.ok), count(*) || ' com a política')
 FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
 CROSS JOIN LATERAL (SELECT EXISTS (
@@ -50,7 +51,7 @@ CROSS JOIN LATERAL (SELECT EXISTS (
     AND po.polpermissive AND po.polroles = ARRAY['studyflow_api'::regrole::oid]
     AND pg_get_expr(po.polqual, po.polrelid) = 'true' AND pg_get_expr(po.polwithcheck, po.polrelid) = 'true'
 ) AS ok) p
-WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
+WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND c.relname <> 'activity_events';
 
 -- backup_leitura: só SELECT, só para studyflow_backup
 INSERT INTO resultado
@@ -65,9 +66,23 @@ CROSS JOIN LATERAL (SELECT EXISTS (
 WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p');
 
 INSERT INTO resultado
-SELECT 'A5. nenhuma outra política em public', count(*) = 0, coalesce(string_agg(po.polname, ', '), 'nenhuma')
+SELECT 'A5. nenhuma outra política em public (as duas de activity_events são a exceção nomeada)', count(*) = 0,
+  coalesce(string_agg(c.relname || '.' || po.polname, ', '), 'nenhuma')
 FROM pg_policy po JOIN pg_class c ON c.oid = po.polrelid JOIN pg_namespace n ON n.oid = c.relnamespace
-WHERE n.nspname = 'public' AND po.polname NOT IN ('api_todas', 'backup_leitura');
+WHERE n.nspname = 'public' AND po.polname NOT IN ('api_todas', 'backup_leitura')
+  AND NOT (c.relname = 'activity_events' AND po.polname IN ('api_leitura', 'api_insercao'));
+
+-- activity_events: só inserção. Exatamente 3 políticas: a API lê e insere, o backup lê; nenhuma de UPDATE nem DELETE
+INSERT INTO resultado
+SELECT 'A8. activity_events com exatamente api_leitura (SELECT), api_insercao (INSERT) e backup_leitura',
+  count(*) = 3
+  AND count(*) FILTER (WHERE po.polname = 'api_leitura' AND po.polcmd = 'r' AND po.polroles = ARRAY['studyflow_api'::regrole::oid]
+    AND pg_get_expr(po.polqual, po.polrelid) = 'true') = 1
+  AND count(*) FILTER (WHERE po.polname = 'api_insercao' AND po.polcmd = 'a' AND po.polroles = ARRAY['studyflow_api'::regrole::oid]
+    AND pg_get_expr(po.polwithcheck, po.polrelid) = 'true') = 1
+  AND count(*) FILTER (WHERE po.polname = 'backup_leitura') = 1,
+  coalesce(string_agg(po.polname || ':' || po.polcmd::text, ', ' ORDER BY po.polname), 'nenhuma')
+FROM pg_policy po WHERE po.polrelid = to_regclass('public.activity_events');
 
 INSERT INTO resultado
 SELECT 'A6. os dois papéis sem superusuário, BYPASSRLS, CREATEROLE nem CREATEDB',

@@ -13,8 +13,9 @@
 // tabela sem a política, política que não lê tudo, URL de outro papel; nenhuma
 // saída mostra a senha nem a URL. Uso (raiz do repo, com o Docker):
 //   node tests/ferramentas/backup-local.mjs
-// --so-ensaio: só os cenários do ensaio da migração (ops/ensaio-migracao.sh, 0016 e 0017), sem os outros: 3 contêineres, mais leve
+// --so-ensaio: só os cenários do ensaio da migração (ops/ensaio-migracao.sh, 0016, 0017 e 0018), sem os outros: 3 contêineres, mais leve
 // --so-0017: só o ensaio da 0017 (implica --so-ensaio; pula as cópias do ensaio da 0016)
+// --so-0018: só o ensaio da 0018 e a sequência dela no backup (implica --so-ensaio; pula as cópias da 0016 e da 0017)
 // OPS_DIR: uma cópia de ops/ (mutação)
 import { spawn, spawnSync } from 'node:child_process'
 import { randomBytes } from 'node:crypto'
@@ -31,7 +32,8 @@ const RUNNER = 'studyflow-backup-teste-runner'
 const NET = 'studyflow-backup-teste'
 const C = { origem: 'sfb-origem', restaurado: 'sfb-restaurado', semPapeis: 'sfb-sem-papeis', semSupabase: 'sfb-sem-supabase' }
 const SO17 = process.argv.includes('--so-0017')
-const ONLY = process.argv.includes('--so-ensaio') || SO17
+const SO18 = process.argv.includes('--so-0018')
+const ONLY = process.argv.includes('--so-ensaio') || SO17 || SO18
 if (ONLY) delete C.semPapeis
 const results = []
 const check = (name, ok, detail = '') => {
@@ -41,7 +43,7 @@ const check = (name, ok, detail = '') => {
 const pause = (ms) => new Promise((r) => setTimeout(r, ms))
 const docker = (args, opts = {}) => spawnSync('docker', args, { encoding: 'utf8', ...opts })
 const work = mkdtempSync(join(tmpdir(), 'studyflow-backup-'))
-for (const d of ['certs', 'keys', 'out', 'sh', 'mig', 'bk', 'bk2', 'bk3', 'bk-old']) mkdirSync(join(work, d))
+for (const d of ['certs', 'keys', 'out', 'sh', 'mig', 'bk', 'bk2', 'bk3', 'bk4', 'bk5', 'bk-old']) mkdirSync(join(work, d))
 const pwBackup = randomBytes(18).toString('hex')
 const pwPostgres = randomBytes(18).toString('hex')
 const leaks = (text) => text.includes(pwBackup) || text.includes(pwPostgres) || /@(origem|outro-nome)/.test(text)
@@ -54,7 +56,7 @@ const SEM_SUPABASE = 'postgresql://postgres@sem-supabase:5432/postgres?sslmode=d
 function inRunner(script, env = {}, opsDir = OPS) {
   const names = Object.keys(env)
   const args = ['run', '--rm', '--network', NET, '-v', `${opsDir}:/ops:ro`, '-v', `${join(work, 'certs')}:/certs:ro`,
-    '-v', `${join(work, 'keys')}:/keys`, '-v', `${join(work, 'out')}:/out`, '-v', `${join(work, 'bk')}:/bk`, '-v', `${join(work, 'bk2')}:/bk2`, '-v', `${join(work, 'bk3')}:/bk3`,
+    '-v', `${join(work, 'keys')}:/keys`, '-v', `${join(work, 'out')}:/out`, '-v', `${join(work, 'bk')}:/bk`, '-v', `${join(work, 'bk2')}:/bk2`, '-v', `${join(work, 'bk3')}:/bk3`, '-v', `${join(work, 'bk4')}:/bk4`, '-v', `${join(work, 'bk5')}:/bk5`,
     '-v', `${join(work, 'bk-old')}:/bk-old`, '-v', `${join(work, 'mig')}:/mig:ro`, '-v', `${join(ROOT, 'backend', 'migrations')}:/migrations:ro`,
     '-v', `${join(ROOT, 'tests', 'banco')}:/cases:ro`, ...names.flatMap((n) => ['-e', n]),
     RUNNER, 'bash', '-c', script]
@@ -140,8 +142,8 @@ try {
     // ---- 1. backup normal
     const before = ownerSums()
     const one = runBackup()
-    check('backup normal: saída 0 e "OK: 18 tabelas"', one.code === 0 && /OK: 18 tabelas, \d+ linhas/.test(one.out), one.out)
-    check('backup normal: conferência do restaurado 18 / 18 / 36', /= 18 18 36/.test(one.out), one.out)
+    check('backup normal: saída 0 e "OK: 19 tabelas"', one.code === 0 && /OK: 19 tabelas, \d+ linhas/.test(one.out), one.out)
+    check('backup normal: conferência do restaurado 19 / 19 / 39', /= 19 19 39/.test(one.out), one.out)
     const files = readdirSync(join(work, 'out')).filter((f) => f.endsWith('.dump.age'))
     const file = files.at(-1)
     const head = file ? readFileSync(join(work, 'out', file)).subarray(0, 21).toString() : ''
@@ -158,9 +160,9 @@ try {
       bare.code !== 0 && /role "studyflow_(api|backup)" does not exist/.test(bare.out), bare.out)
     const restored = inRunner('bash /ops/restaurar.sh', { BACKUP_FILE: `/out/${file}`, AGE_IDENTITY: '/keys/chave.txt', RESTORE_URL: SEM_PAPEIS })
     const restoredSums = restored.out.split('\n').filter((l) => /^\w+ \d+ [0-9a-f]{32}$/.test(l)).join('\n')
-    check('restaurar.sh no cluster sem os papéis: saída 0, 18 / 18 / 36', restored.code === 0 && /= 18 18 36/.test(restored.out), restored.out)
-    check('restaurar.sh: contagem e md5 das 18 tabelas = as do DONO na origem',
-      restoredSums === before && before.split('\n').length === 18, `${restoredSums.split('\n').length} linhas`)
+    check('restaurar.sh no cluster sem os papéis: saída 0, 19 / 19 / 39', restored.code === 0 && /= 19 19 39/.test(restored.out), restored.out)
+    check('restaurar.sh: contagem e md5 das 19 tabelas = as do DONO na origem',
+      restoredSums === before && before.split('\n').length === 19, `${restoredSums.split('\n').length} linhas`)
     const made = docker(['exec', C.semPapeis, 'psql', '-U', 'postgres', '-X', '-A', '-t', '-c',
       "SELECT string_agg(rolname || ':' || rolcanlogin, ',' ORDER BY rolname) FROM pg_roles WHERE rolname LIKE 'studyflow_%'"]).stdout.trim()
     check('restaurar.sh criou os dois papéis SEM login', made === 'studyflow_api:false,studyflow_backup:false', made)
@@ -178,8 +180,8 @@ try {
       GRANT SELECT ON public.tasks TO authenticator, supabase_auth_admin, supabase_storage_admin, dashboard_user;`)
     check('origem estilo Supabase preparada (8 papéis, privilégios padrão e GRANTs)', sbSetup.status === 0, sbSetup.stderr)
     const sbBackup = runBackup()
-    check('backup da origem estilo Supabase: saída 0 e "OK: 18 tabelas" (o alvo de teste do backup.sh recebe os papéis)',
-      sbBackup.code === 0 && /OK: 18 tabelas, \d+ linhas/.test(sbBackup.out), sbBackup.out)
+    check('backup da origem estilo Supabase: saída 0 e "OK: 19 tabelas" (o alvo de teste do backup.sh recebe os papéis)',
+      sbBackup.code === 0 && /OK: 19 tabelas, \d+ linhas/.test(sbBackup.out), sbBackup.out)
     const sbFile = readdirSync(join(work, 'out')).filter((f) => f.endsWith('.dump.age')).sort().at(-1)
     const sbTarget = (db) => SEM_SUPABASE.replace('/postgres?', `/${db}?`)
     // Só os dois studyflow_* existem aqui: o 1º papel a faltar no dump TEM que ser um do Supabase
@@ -210,13 +212,13 @@ try {
     const sbRestored = inRunner('bash /ops/restaurar.sh', restoreEnv)
     const sbSums = sbRestored.out.split('\n').filter((l) => /^\w+ \d+ [0-9a-f]{32}$/.test(l)).join('\n')
     const ownerNow = ownerSums()
-    check('restaurar.sh no cluster sem os papéis do Supabase: saída 0, 18 / 18 / 36 e somas = as do DONO',
-      sbRestored.code === 0 && /= 18 18 36/.test(sbRestored.out) && sbSums === ownerNow && ownerNow.split('\n').length === 18, sbRestored.out)
+    check('restaurar.sh no cluster sem os papéis do Supabase: saída 0, 19 / 19 / 39 e somas = as do DONO',
+      sbRestored.code === 0 && /= 19 19 39/.test(sbRestored.out) && sbSums === ownerNow && ownerNow.split('\n').length === 19, sbRestored.out)
     check('os 8 papéis do Supabase criados SEM login (os 7 que a restauração anterior deixou ficam como estavam)',
       sbHere() === [...SB].sort().map((r) => `${r}:false`).join(','), sbHere())
     const sbAgain = inRunner('bash /ops/restaurar.sh', restoreEnv)
     check('restaurar.sh de novo no mesmo cluster (os papéis já existem): saída 0 (IF NOT EXISTS)',
-      sbAgain.code === 0 && /= 18 18 36/.test(sbAgain.out), sbAgain.out)
+      sbAgain.code === 0 && /= 19 19 39/.test(sbAgain.out), sbAgain.out)
 
     // Controle negativo da comparação: uma linha alterada no restaurado faz o job falhar
     // nomeando as tabelas (sem a alteração, o backup normal acima passa)
@@ -238,7 +240,7 @@ try {
     const w1 = count()
     docker(['exec', C.origem, 'touch', '/tmp/parar'])
     check(`gravação concorrente (${w1 - w0} inserções durante o backup): saída 0, restauração bate com o snapshot`,
-      w1 - w0 >= 10 && two.code === 0 && /OK: 18 tabelas/.test(two.out), `${w1 - w0} inserções; ${two.out}`)
+      w1 - w0 >= 10 && two.code === 0 && /OK: 19 tabelas/.test(two.out), `${w1 - w0} inserções; ${two.out}`)
 
     // ---- 3. recusas
     const ssl = runBackup({ BACKUP_DATABASE_URL: `${backupUrl()}?sslmode=require` })
@@ -307,7 +309,7 @@ try {
   }
   const failsOnly = (r, label) => r.code !== 0 && (r.out.match(/^REPROVADO:/gm) ?? []).length === 1 && label.test(r.out)
 
-  if (!SO17) {
+  if (!SO17 && !SO18) {
   // Caminho feliz: a pasta (o mais recente), a 0016 real e os casos de banco
   const dbs0 = restauroDbs()
   const happy = ensaio({ BACKUP_FILE: '', BACKUP_DIR: '/bk', MIGRATION_FILE: `/migrations/${MIG}`, CASES_FILE: '/cases/notas-cases.sql' })
@@ -414,6 +416,7 @@ try {
     return r.code !== 0 && lines.length > 0 && labels.every((l) => lines.some((x) => l.test(x))) && lines.every((x) => labels.some((l) => l.test(x)))
   }
 
+  if (!SO18) {
   const dbs1 = restauroDbs()
   const happy17 = ensaio17({ CASES_FILE: '/cases/sessao-selecoes-cases.sql' })
   ens.push(happy17)
@@ -429,7 +432,7 @@ try {
   const antiga = ensaio17({ BACKUP_FILE: `/bk/${pre}` })
   check('0017 sobre backup de antes da 0016 (sem a coluna note): recusa', antiga.code !== 0 && /anterior à 0016/.test(antiga.out), antiga.out)
   const semPerfil = ensaio17({ MIGRATION_FILE: migCopy17('0099_sem_perfil', `${mig17}\nSELECT 1;\n`) })
-  check('migration sem perfil (0099): recusa, dizendo que só há 0016 e 0017', semPerfil.code !== 0 && /sem perfil de checagem/.test(semPerfil.out) && /0016 e 0017/.test(semPerfil.out), semPerfil.out)
+  check('migration sem perfil (0099): recusa, dizendo que só há 0016, 0017 e 0018', semPerfil.code !== 0 && /sem perfil de checagem/.test(semPerfil.out) && /0016, 0017 e 0018/.test(semPerfil.out), semPerfil.out)
   const div17 = ensaio17({ MIGRATION_FILE: migCopy17('0017_div0', `${mig17}\nSELECT 1/0;\n`) })
   check('0017 que falha no fim: "A migration falhou: nada foi aplicado" (a tabela e a unicidade desfeitas)',
     div17.code !== 0 && /A migration falhou: nada foi aplicado/.test(div17.out) && !/não atômica/.test(div17.out) && /ERROR:/.test(div17.out), div17.out)
@@ -485,6 +488,95 @@ try {
   ens.push(rf17)
   check('0017: casos de banco com um caso que falha (53 de 54): reprovado só por "casos de banco: 53 de 54"', failsOnly(rf17, /casos de banco: 53 de 54/), rf17.out)
   check('0017: nenhum banco do ensaio sobrou, mesmo nas reprovações', restauroDbs() === dbs1, `${restauroDbs()} ${dbs1}`)
+  }
+
+  // ---- 6. ensaio da 0018 (activity_events, só inserção), sobre um backup de um banco de ANTES dela, estilo Supabase: os papéis da
+  // Data API existem e o padrão de privilégios do dono dá tudo a eles, em tabelas E sequências (o REVOKE da migration é o que os tira).
+  // O padrão da 0015 (o dono dá à API alterar e apagar em toda tabela nova) também está lá: o REVOKE da 0018 é o que o desfaz
+  const MIG18 = '0018_create_activity_events.sql'
+  const mig18 = readFileSync(join(ROOT, 'backend', 'migrations', MIG18), 'utf8')
+  const inPre18 = (args, opts) => docker(['exec', '-i', C.origem, 'psql', '-U', 'postgres', '-d', 'pre0018', '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1', ...args], opts)
+  const mkPre18 = docker(['exec', C.origem, 'psql', '-U', 'postgres', '-X', '-q', '-c', 'CREATE DATABASE pre0018'])
+  if (mkPre18.status !== 0) throw new Error(`banco pre0018: ${mkPre18.stderr.slice(0, 200)}`)
+  for (const f of readdirSync(join(ROOT, 'backend', 'migrations')).sort().filter((n) => n < '0018')) {
+    const r = inPre18(['-1', '-f', `/b/migrations/${f}`])
+    if (r.status !== 0) throw new Error(`pre0018, migração ${f}: ${r.stderr.slice(0, 200)}`)
+  }
+  const seedPre18 = inPre18(['-f', '/b/seeds/dev_seed.sql'])
+  if (seedPre18.status !== 0) throw new Error(`pre0018, seed: ${seedPre18.stderr.slice(0, 200)}`)
+  const supa18 = inPre18(['-c', `DO $$ DECLARE r text; BEGIN FOREACH r IN ARRAY ARRAY['anon', 'authenticated', 'service_role'] LOOP
+      IF NOT EXISTS (SELECT 1 FROM pg_roles WHERE rolname = r) THEN EXECUTE format('CREATE ROLE %I NOLOGIN', r); END IF; END LOOP; END $$;
+    ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON TABLES TO anon, authenticated, service_role;
+    ALTER DEFAULT PRIVILEGES FOR ROLE postgres IN SCHEMA public GRANT ALL ON SEQUENCES TO anon, authenticated, service_role;`])
+  if (supa18.status !== 0) throw new Error(`pre0018, papéis do Supabase: ${supa18.stderr.slice(0, 200)}`)
+  const eventosAntes = inPre18(['-c', "SELECT count(*) FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relname IN ('activity_events', 'time_entry_selections')"]).stdout.trim()
+  const padrao = inPre18(['-c', "SELECT count(*) FROM pg_default_acl WHERE defaclobjtype = 'r' AND array_to_string(defaclacl, ',') ~ 'studyflow_api=arwd'"]).stdout.trim()
+  check('banco de antes da 0018: com time_entry_selections, sem activity_events, e o padrão da 0015 (a API com arwd em tabela nova)',
+    eventosAntes === '1' && padrao === '1', `${eventosAntes} ${padrao}`)
+  const bkPre18 = runBackup({ BACKUP_DATABASE_URL: backupUrl('studyflow_backup', pwBackup, 'pre0018'), OUT: '/bk4' })
+  check('backup do banco de antes da 0018: saída 0 e "OK: 18 tabelas"', bkPre18.code === 0 && /OK: 18 tabelas, \d+ linhas/.test(bkPre18.out), bkPre18.out)
+  const pre18 = readdirSync(join(work, 'bk4')).find((f) => f.endsWith('.dump.age')) ?? ''
+  ens.push(bkPre18)
+
+  const ensaio18 = (over = {}, opsDir = OPS) => ensaio({ BACKUP_FILE: `/bk4/${pre18}`, MIGRATION_FILE: `/migrations/${MIG18}`, ...over }, opsDir)
+  const dbs2 = restauroDbs()
+  const happy18 = ensaio18({ CASES_FILE: '/cases/atividade-cases.sql' })
+  ens.push(happy18)
+  check('ensaio com a 0018 real e os casos: saída 0 e "OK: ensaio da migração: 18 tabelas ... tabela nova vazia ... 19 19 39"',
+    happy18.code === 0 && /OK: ensaio da migração: 18 tabelas, \d+ linhas, contagem e md5 iguais antes e depois, tabela nova vazia, RLS e políticas = 19 19 39/.test(happy18.out) && happy18.out.includes(`backup: ${pre18}`), happy18.out)
+  check('ensaio da 0018: os casos de banco deram "61 de 61" (falharam: 0) e a saída deles não traz FALHOU, OK nem DETAIL',
+    /casos de banco: 61 de 61 \(falharam: 0\)/.test(happy18.out) && !/^(OK  |FALHOU|DETAIL)/m.test(happy18.out), happy18.out)
+  check('ensaio da 0018: o texto do seed (Vestibular) e as senhas não aparecem na saída', !/Vestibular/.test(happy18.out) && !leaks(happy18.out), 'vazou')
+
+  const jaTem18 = ensaio18({ BACKUP_FILE: `/bk2/${withNote}` })
+  check('0018 sobre backup que já tem a tabela: recusa', jaTem18.code !== 0 && /já tem a tabela activity_events/.test(jaTem18.out), jaTem18.out)
+  const antiga18 = ensaio18({ BACKUP_FILE: `/bk3/${pre17}` })
+  check('0018 sobre backup de antes da 0017 (sem time_entry_selections): recusa', antiga18.code !== 0 && /anterior à 0017/.test(antiga18.out), antiga18.out)
+  const div18 = ensaio18({ MIGRATION_FILE: migCopy17('0018_div0', `${mig18}\nSELECT 1/0;\n`) })
+  check('0018 que falha no fim: "A migration falhou: nada foi aplicado" (a tabela e as funções desfeitas)',
+    div18.code !== 0 && /A migration falhou: nada foi aplicado/.test(div18.out) && !/não atômica/.test(div18.out) && /ERROR:/.test(div18.out), div18.out)
+  ens.push(jaTem18, antiga18, div18)
+
+  // Uma cópia da 0018 por mutação que o ensaio tem que pegar; cada uma reprova só pelas SUAS linhas
+  const swap18 = (a, b) => { if (mig18.split(a).length !== 2) throw new Error(`âncora da 0018 não achada uma vez: ${a.slice(0, 60)}`); return mig18.replace(a, () => b) }
+  const bad18 = [
+    ['sem-revoke-padrao', swap18('REVOKE ALL ON activity_events FROM studyflow_api, studyflow_backup;\n', ''),
+      [/privilégios de activity_events \(/, /sonda de UPDATE do studyflow_api/, /sonda de DELETE do studyflow_api/]],
+    ['sem-trigger', swap18('CREATE TRIGGER activity_events_insert_only BEFORE UPDATE OR DELETE ON activity_events\n  FOR EACH ROW EXECUTE FUNCTION activity_events_insert_only();\n', ''),
+      [/triggers de activity_events/, /sonda do dono \(UPDATE\)/, /sonda do dono \(DELETE\)/]],
+    ['sem-rls', swap18('ALTER TABLE activity_events ENABLE ROW LEVEL SECURITY;\n', ''),
+      [/RLS e políticas de activity_events/, /RLS e políticas depois da migration: 19 18 39/]],
+    ['sem-select-sequencia', swap18('GRANT SELECT ON SEQUENCE activity_events_id_seq TO studyflow_backup;\n', ''),
+      [/privilégios da sequência de activity_events/, /sonda de leitura da sequência pelo studyflow_backup/]],
+    ['sem-revoke-supabase', swap18("      EXECUTE format('REVOKE ALL ON activity_events FROM %I', r);\n      EXECUTE format('REVOKE ALL ON SEQUENCE activity_events_id_seq FROM %I', r);\n", '      NULL;\n'),
+      [/dá privilégio a outro papel/]],
+  ]
+  for (const [name, sql, labels] of bad18) {
+    const r = ensaio18({ MIGRATION_FILE: migCopy17(`0018_${name}`, sql) })
+    ens.push(r)
+    check(`0018, cópia "${name}": reprovada, só pelas checagens dela`, failsBy(r, ...labels), r.out)
+  }
+  check('0018: nenhum banco do ensaio sobrou, mesmo nas reprovações', restauroDbs() === dbs2, `${restauroDbs()} ${dbs2}`)
+
+  // A sequência sobrevive ao backup: eventos na origem (que já tem a 0018), backup pelo papel de backup (que lê a sequência),
+  // restauração, e o restaurado continua do mesmo ponto
+  const ev = psqlOrigem(`INSERT INTO activity_events (action, entity, entity_id, after)
+    SELECT 'tarefa.criada', 'tarefa', gen_random_uuid(), '{"title": "inventada"}' FROM generate_series(1, 3);
+    SELECT last_value || ' ' || is_called FROM activity_events_id_seq;`)
+  const seqOrigem = ev.stdout.trim().split('\n').at(-1)
+  const bkEv = runBackup({ OUT: '/bk5' })
+  check('backup da origem com eventos e a sequência: saída 0, "OK: 19 tabelas" e 19 / 19 / 39',
+    bkEv.code === 0 && /OK: 19 tabelas, \d+ linhas/.test(bkEv.out) && /= 19 19 39/.test(bkEv.out), bkEv.out)
+  const evFile = readdirSync(join(work, 'bk5')).find((f) => f.endsWith('.dump.age')) ?? ''
+  const evRestored = inRunner('bash /ops/restaurar.sh', { BACKUP_FILE: `/bk5/${evFile}`, AGE_IDENTITY: '/keys/chave.txt', RESTORE_URL: SEM_SUPABASE })
+  const evDb = evRestored.out.match(/studyflow_restauro_\d{8}_\d{6}/)?.[0] ?? ''
+  const inEv = (sql) => docker(['exec', '-i', C.semSupabase, 'psql', '-U', 'postgres', '-d', evDb, '-X', '-q', '-A', '-t', '-v', 'ON_ERROR_STOP=1'], { input: sql })
+  const seqRest = evDb ? inEv('SELECT last_value || \' \' || is_called FROM activity_events_id_seq;').stdout.trim() : ''
+  const next = evDb ? inEv(`INSERT INTO activity_events (action, entity, entity_id, after) VALUES ('tarefa.criada', 'tarefa', gen_random_uuid(), '{"title": "x"}') RETURNING id;`).stdout.trim() : ''
+  check('restaurado: a sequência no mesmo ponto da origem e o próximo evento continua dela (sem repetir id)',
+    evRestored.code === 0 && /^\d+ true$/.test(seqOrigem) && seqRest === seqOrigem && Number(next) === Number(seqOrigem.split(' ')[0]) + 1,
+    `origem ${seqOrigem}, restaurado ${seqRest}, próximo ${next}; ${evRestored.out.slice(-300)}`)
+  ens.push(bkEv, evRestored)
 
   const all = [keys, ...olds, ...ens].map((r) => r.out).join('\n')
   check('nenhuma saída mostra a senha nem a URL', !leaks(all), 'vazou')
