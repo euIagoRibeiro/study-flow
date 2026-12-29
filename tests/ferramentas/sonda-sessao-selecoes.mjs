@@ -1,5 +1,6 @@
-// ATENÇÃO: ferramenta MANUAL, fora do `npm run tudo`. Cria um banco TEMPORÁRIO (migrations 0001 a 0017, dados
-// inventados), apaga no fim; o banco de verdade não é tocado.
+// ATENÇÃO: ferramenta MANUAL, fora do `npm run tudo`. Cria um banco TEMPORÁRIO (TODAS as migrations de backend/migrations,
+// dados inventados), apaga no fim; o banco de verdade não é tocado. Sem corte de número: a sonda prova a ordem de trava com o
+// esquema de hoje, e o --codigo roda o backend real, que precisa dele inteiro (até a 0017, as rotas com evento davam 500 aqui).
 //
 // Prova por intercalação a ordem de trava das escritas em escolhas de seleção (seleções por sessão, passo 3):
 // duas conexões rodam os comandos SQL das rotas, passo a passo. Para cada par (A, B) e cada ponto de corte k de A,
@@ -453,7 +454,7 @@ async function main() {
     await setup.connect()
     clients.push(setup)
     const dir = join(TESTS, '..', 'backend', 'migrations')
-    for (const f of readdirSync(dir).filter((n) => /^\d{4}_.*\.sql$/.test(n) && n.slice(0, 4) <= '0017').sort()) {
+    for (const f of readdirSync(dir).filter((n) => /^\d{4}_.*\.sql$/.test(n)).sort()) {
       await setup.query('BEGIN')
       await setup.query(readFileSync(join(dir, f), 'utf8'))
       await setup.query('COMMIT')
