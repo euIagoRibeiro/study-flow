@@ -1,5 +1,7 @@
 // Apaga registros de teste com tudo o que depende deles, na ordem das FKs. Toda
 // tabela nova que aponte pro registro entra aqui, num lugar só
+// A activity_events fica de fora de propósito: só aceita inserção (os eventos dos testes ficam, e cada bateria filtra pelos ids
+// que criou). Zerar os eventos do banco de dev é ferramenta manual do dono, nunca a limpeza nem o dev_unseed
 const CHILDREN = [
   'time_entry_selections',
   'execution_selections',

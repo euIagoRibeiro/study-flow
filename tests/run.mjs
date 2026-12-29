@@ -26,7 +26,8 @@ const groups = {
     'run-uso-test.mjs', 'sessao-excluir-test.mjs', 'sessao-corrida-test.mjs', 'medidas-painel-test.mjs', 'medidas-contexto-test.mjs',
     'server-timeouts-test.mjs', 'notas-test.mjs', 'sessao-selecoes-leitura-test.mjs',
     'sessao-selecoes-escrita-test.mjs', 'sugestao-sessao-test.mjs', 'tempo-selecao-test.mjs', 'dias-tag-test.mjs',
-    'transacao-rotas-test.mjs', 'transacao-auxiliar-test.mjs'],
+    'transacao-rotas-test.mjs', 'transacao-auxiliar-test.mjs',
+    'atividade-test.mjs', 'atividade-cobertura-test.mjs'],
   telas: [
     'p4a-tags.mjs', 'p4b-forms.mjs', 'a1d-forms.mjs', 'minutes-fix.mjs',
     'm4-tags.mjs', 'm5-forms.mjs', 'chip-fix.mjs', 'a3d-tags.mjs', 'a3e1.mjs',

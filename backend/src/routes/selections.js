@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { changeAction, recordEvent } from '../activity.js'
 import { pool, withTransaction } from '../db.js'
 import { isUuid, validate } from '../validation.js'
 
@@ -82,6 +83,10 @@ FROM selections s`
 
 const OPTION_COLUMNS =
   'id, selection_id AS "selectionId", name, position, active'
+const FIELDS = ['tagId', 'name', 'multiple', 'active', 'options']
+const OPTION_FIELDS = ['selectionId', 'name', 'position', 'active']
+// A seleção no evento: as opções pelo nome, na ordem (fazem parte dela)
+const view = (sel) => ({ ...sel, options: sel.options.map((o) => o.name) })
 
 async function findSelection(db, id) {
   const result = await db.query(`${SELECT_SELECTION} WHERE s.id = $1`, [id])
@@ -314,6 +319,13 @@ selectionsRouter.post('/', async (req, res) => {
       )
     }
     const created = await findSelection(client, id)
+    await recordEvent(client, {
+      action: 'selecao.criada',
+      entity: 'selecao',
+      entityId: id,
+      after: view(created),
+      fields: ['tagId', 'name', 'multiple', 'options'],
+    })
     await client.query('COMMIT')
     res.status(201).json(created)
   } catch (err) {
@@ -347,6 +359,7 @@ selectionsRouter.patch('/:id', async (req, res) => {
       await client.query('ROLLBACK')
       return res.status(404).json({ error: NOT_FOUND })
     }
+    const before = await findSelection(client, req.params.id)
     if (changes.name !== undefined) {
       const conflict = await pathConflict(
         client,
@@ -395,6 +408,15 @@ selectionsRouter.patch('/:id', async (req, res) => {
       ],
     )
     const updated = await findSelection(client, req.params.id)
+    await recordEvent(client, {
+      action: changeAction('selecao', before, updated),
+      entity: 'selecao',
+      entityId: req.params.id,
+      before: view(before),
+      after: view(updated),
+      fields: FIELDS,
+      label: updated.name,
+    })
     await client.query('COMMIT')
     res.json(updated)
   } catch (err) {
@@ -442,17 +464,30 @@ selectionsRouter.delete('/:id', async (req, res) => {
       'SELECT 1 FROM selections WHERE id = $1 FOR NO KEY UPDATE',
       [req.params.id],
     )
-    await client.query(
-      'DELETE FROM selection_options WHERE selection_id = $1',
+    const options = await client.query(
+      'DELETE FROM selection_options WHERE selection_id = $1 RETURNING name, position',
       [req.params.id],
     )
-    const result = await client.query('DELETE FROM selections WHERE id = $1', [
-      req.params.id,
-    ])
+    const result = await client.query(
+      'DELETE FROM selections WHERE id = $1 RETURNING tag_id AS "tagId", name, multiple, active',
+      [req.params.id],
+    )
     if (result.rowCount === 0) {
       await client.query('ROLLBACK')
       return res.status(404).json({ error: NOT_FOUND })
     }
+    await recordEvent(client, {
+      action: 'selecao.apagada',
+      entity: 'selecao',
+      entityId: req.params.id,
+      before: {
+        ...result.rows[0],
+        options: options.rows
+          .sort((a, b) => a.position - b.position)
+          .map((o) => o.name),
+      },
+      fields: FIELDS,
+    })
     await client.query('COMMIT')
     res.status(204).end()
   } catch (err) {
@@ -503,6 +538,13 @@ selectionOptionsRouter.post('/', async (req, res) => {
        RETURNING ${OPTION_COLUMNS}`,
       [option.selectionId, option.name],
     )
+    await recordEvent(client, {
+      action: 'opcao.criada',
+      entity: 'opcao',
+      entityId: result.rows[0].id,
+      after: result.rows[0],
+      fields: ['selectionId', 'name', 'position'],
+    })
     await client.query('COMMIT')
     res.status(201).json(result.rows[0])
   } catch (err) {
@@ -552,6 +594,11 @@ selectionOptionsRouter.patch('/:id', async (req, res) => {
         return res.status(409).json({ error: TOO_MANY_OPTIONS })
       }
     }
+    // O antes, com a trava que o UPDATE pegaria (depois da trava da seleção, como antes)
+    const old = await client.query(
+      `SELECT ${OPTION_COLUMNS} FROM selection_options WHERE id = $1 FOR NO KEY UPDATE`,
+      [req.params.id],
+    )
     const result = await client.query(
       `UPDATE selection_options
        SET name = COALESCE($1, name), active = COALESCE($2, active)
@@ -563,6 +610,15 @@ selectionOptionsRouter.patch('/:id', async (req, res) => {
       await client.query('ROLLBACK')
       return res.status(404).json({ error: OPTION_NOT_FOUND })
     }
+    await recordEvent(client, {
+      action: changeAction('opcao', old.rows[0], result.rows[0]),
+      entity: 'opcao',
+      entityId: req.params.id,
+      before: old.rows[0],
+      after: result.rows[0],
+      fields: OPTION_FIELDS,
+      label: result.rows[0].name,
+    })
     await client.query('COMMIT')
     res.json(result.rows[0])
   } catch (err) {
@@ -581,11 +637,22 @@ selectionOptionsRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: OPTION_NOT_FOUND })
   }
   try {
-    const result = await withTransaction((client) =>
-      client.query('DELETE FROM selection_options WHERE id = $1', [
-        req.params.id,
-      ]),
-    )
+    const result = await withTransaction(async (client) => {
+      const result = await client.query(
+        `DELETE FROM selection_options WHERE id = $1 RETURNING ${OPTION_COLUMNS}`,
+        [req.params.id],
+      )
+      if (result.rowCount > 0) {
+        await recordEvent(client, {
+          action: 'opcao.apagada',
+          entity: 'opcao',
+          entityId: req.params.id,
+          before: result.rows[0],
+          fields: OPTION_FIELDS,
+        })
+      }
+      return result
+    })
     if (result.rowCount === 0) {
       return res.status(404).json({ error: OPTION_NOT_FOUND })
     }

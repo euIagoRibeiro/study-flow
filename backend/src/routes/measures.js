@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { changeAction, recordEvent } from '../activity.js'
 import { pool, withTransaction } from '../db.js'
 import { isUuid, validate } from '../validation.js'
 
@@ -74,6 +75,10 @@ async function findMeasure(db, id) {
 }
 
 const KIND_COLUMNS = 'id, name, active'
+const FIELDS = ['tagId', 'name', 'singular', 'allowsDecimal', 'active', 'kinds']
+const KIND_FIELDS = ['measureId', 'name', 'active']
+// A medida no evento: os tipos pelo nome (fazem parte dela)
+const view = (m) => ({ ...m, kinds: m.kinds.map((k) => k.name) })
 
 function isDuplicate(err, constraint) {
   return err.code === '23505' && err.constraint === constraint
@@ -118,6 +123,13 @@ measuresRouter.post('/', async (req, res) => {
       )
     }
     const created = await findMeasure(client, id)
+    await recordEvent(client, {
+      action: 'medida.criada',
+      entity: 'medida',
+      entityId: id,
+      after: view(created),
+      fields: ['tagId', 'name', 'singular', 'allowsDecimal', 'kinds'],
+    })
     await client.query('COMMIT')
     res.status(201).json(created)
   } catch (err) {
@@ -142,6 +154,12 @@ measuresRouter.patch('/:id', async (req, res) => {
   if (error) return res.status(400).json({ error })
 
   const outcome = await withTransaction(async (client) => {
+    // O antes, com a trava que o UPDATE pegaria
+    await client.query(
+      'SELECT 1 FROM measures WHERE id = $1 FOR NO KEY UPDATE',
+      [req.params.id],
+    )
+    const before = await findMeasure(client, req.params.id)
     // Desligar o decimal com valor decimal gravado: recusar, nunca arredondar
     if (changes.allowsDecimal === false) {
       const decimals = await client.query(
@@ -176,7 +194,17 @@ measuresRouter.patch('/:id', async (req, res) => {
     )
     if (result.rowCount === 0)
       return { status: 404, body: { error: NOT_FOUND } }
-    return { status: 200, body: await findMeasure(client, req.params.id) }
+    const after = await findMeasure(client, req.params.id)
+    await recordEvent(client, {
+      action: changeAction('medida', before, after),
+      entity: 'medida',
+      entityId: req.params.id,
+      before: view(before),
+      after: view(after),
+      fields: FIELDS,
+      label: after.name,
+    })
+    return { status: 200, body: after }
   })
   res.status(outcome.status).json(outcome.body)
 })
@@ -189,16 +217,29 @@ measuresRouter.delete('/:id', async (req, res) => {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
-    await client.query('DELETE FROM measure_kinds WHERE measure_id = $1', [
-      req.params.id,
-    ])
-    const result = await client.query('DELETE FROM measures WHERE id = $1', [
-      req.params.id,
-    ])
+    const kinds = await client.query(
+      'DELETE FROM measure_kinds WHERE measure_id = $1 RETURNING name',
+      [req.params.id],
+    )
+    const result = await client.query(
+      `DELETE FROM measures WHERE id = $1
+       RETURNING tag_id AS "tagId", name, singular, allows_decimal AS "allowsDecimal", active`,
+      [req.params.id],
+    )
     if (result.rowCount === 0) {
       await client.query('ROLLBACK')
       return res.status(404).json({ error: NOT_FOUND })
     }
+    await recordEvent(client, {
+      action: 'medida.apagada',
+      entity: 'medida',
+      entityId: req.params.id,
+      before: {
+        ...result.rows[0],
+        kinds: kinds.rows.map((k) => k.name).sort(),
+      },
+      fields: FIELDS,
+    })
     await client.query('COMMIT')
     res.status(204).end()
   } catch (err) {
@@ -240,13 +281,21 @@ measuresRouter.post('/:id/kinds', async (req, res) => {
   const { error, data: kind } = validate(kindSchema, req.body)
   if (error) return res.status(400).json({ error })
   try {
-    const result = await withTransaction((client) =>
-      client.query(
+    const result = await withTransaction(async (client) => {
+      const result = await client.query(
         `INSERT INTO measure_kinds (measure_id, name) VALUES ($1, $2)
          RETURNING ${KIND_COLUMNS}`,
         [req.params.id, kind.name],
-      ),
-    )
+      )
+      await recordEvent(client, {
+        action: 'tipo_medida.criado',
+        entity: 'tipo_medida',
+        entityId: result.rows[0].id,
+        after: { ...result.rows[0], measureId: req.params.id },
+        fields: ['measureId', 'name'],
+      })
+      return result
+    })
     res.status(201).json(result.rows[0])
   } catch (err) {
     if (isDuplicate(err, 'measure_kinds_name_unique')) {
@@ -266,15 +315,34 @@ measureKindsRouter.patch('/:id', async (req, res) => {
   const { error, data: changes } = validate(kindChangesSchema, req.body)
   if (error) return res.status(400).json({ error })
   try {
-    const result = await withTransaction((client) =>
-      client.query(
+    const result = await withTransaction(async (client) => {
+      const old = await client.query(
+        `SELECT ${KIND_COLUMNS}, measure_id AS "measureId"
+         FROM measure_kinds WHERE id = $1 FOR NO KEY UPDATE`,
+        [req.params.id],
+      )
+      const result = await client.query(
         `UPDATE measure_kinds
          SET name = COALESCE($1, name), active = COALESCE($2, active)
          WHERE id = $3
          RETURNING ${KIND_COLUMNS}`,
         [changes.name ?? null, changes.active ?? null, req.params.id],
-      ),
-    )
+      )
+      if (result.rowCount > 0) {
+        const before = old.rows[0]
+        const after = { ...result.rows[0], measureId: before.measureId }
+        await recordEvent(client, {
+          action: changeAction('tipo_medida', before, after),
+          entity: 'tipo_medida',
+          entityId: req.params.id,
+          before,
+          after,
+          fields: KIND_FIELDS,
+          label: after.name,
+        })
+      }
+      return result
+    })
     if (result.rowCount === 0) {
       return res.status(404).json({ error: KIND_NOT_FOUND })
     }
@@ -292,9 +360,23 @@ measureKindsRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: KIND_NOT_FOUND })
   }
   try {
-    const result = await withTransaction((client) =>
-      client.query('DELETE FROM measure_kinds WHERE id = $1', [req.params.id]),
-    )
+    const result = await withTransaction(async (client) => {
+      const result = await client.query(
+        `DELETE FROM measure_kinds WHERE id = $1
+         RETURNING ${KIND_COLUMNS}, measure_id AS "measureId"`,
+        [req.params.id],
+      )
+      if (result.rowCount > 0) {
+        await recordEvent(client, {
+          action: 'tipo_medida.apagado',
+          entity: 'tipo_medida',
+          entityId: req.params.id,
+          before: result.rows[0],
+          fields: KIND_FIELDS,
+        })
+      }
+      return result
+    })
     if (result.rowCount === 0) {
       return res.status(404).json({ error: KIND_NOT_FOUND })
     }

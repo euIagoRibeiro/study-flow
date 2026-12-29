@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { changeAction, recordEvent } from '../activity.js'
 import { pool, withTransaction } from '../db.js'
 import { isUuid, validate } from '../validation.js'
 
@@ -8,6 +9,22 @@ export const tagsRouter = Router()
 const COLUMNS =
   'id, name, parent_id AS "parentId", level, active, tracks_phase AS "tracksPhase", tracks_workout AS "tracksWorkout"'
 const NOT_FOUND = 'Tag não encontrada'
+const FIELDS = [
+  'name',
+  'parentId',
+  'level',
+  'active',
+  'tracksPhase',
+  'tracksWorkout',
+]
+const created = (client, row) =>
+  recordEvent(client, {
+    action: 'tag.criada',
+    entity: 'tag',
+    entityId: row.id,
+    after: row,
+    fields: ['name', 'parentId', 'level'],
+  })
 const DUPLICATE = 'Já existe uma tag com esse nome aqui'
 
 const name = z
@@ -90,6 +107,7 @@ tagsRouter.post('/', async (req, res) => {
           `INSERT INTO tags (name, level) VALUES ($1, 1) RETURNING ${COLUMNS}`,
           [tag.name],
         )
+        await created(client, result.rows[0])
         return { status: 201, body: result.rows[0] }
       }
 
@@ -113,6 +131,7 @@ tagsRouter.post('/', async (req, res) => {
          RETURNING ${COLUMNS}`,
         [tag.name, tag.parentId],
       )
+      await created(client, result.rows[0])
       return { status: 201, body: result.rows[0] }
     })
     res.status(outcome.status).json(outcome.body)
@@ -147,7 +166,9 @@ tagsRouter.patch('/:id', async (req, res) => {
   try {
     await client.query('BEGIN')
     const current = await client.query(
-      `SELECT t.id, t.level, t.active, p.active AS "parentActive"
+      `SELECT t.id, t.name, t.parent_id AS "parentId", t.level, t.active,
+              t.tracks_phase AS "tracksPhase", t.tracks_workout AS "tracksWorkout",
+              p.active AS "parentActive"
        FROM tags t LEFT JOIN tags p ON p.id = t.parent_id
        WHERE t.id = $1
        FOR UPDATE OF t`,
@@ -193,6 +214,17 @@ tagsRouter.patch('/:id', async (req, res) => {
       ],
     )
 
+    const after = result.rows[0]
+    await recordEvent(client, {
+      action: changeAction('tag', current.rows[0], after),
+      entity: 'tag',
+      entityId: after.id,
+      before: current.rows[0],
+      after,
+      fields: FIELDS,
+      label: after.name,
+    })
+
     let archivedDescendants = []
     if (changes.active === false) {
       // Profundidade fixa: filhos (pai = ela) e netos (avô = ela)
@@ -201,10 +233,26 @@ tagsRouter.patch('/:id', async (req, res) => {
          WHERE active
            AND (parent_id = $1
                 OR parent_id IN (SELECT id FROM tags WHERE parent_id = $1))
-         RETURNING id`,
+         RETURNING id, name, level`,
         [req.params.id],
       )
       archivedDescendants = cascade.rows.map((row) => row.id)
+      // Cada descendente é uma tag: evento próprio, ligado à de cima (filhos antes dos netos)
+      const ordered = [...cascade.rows].sort(
+        (a, b) => a.level - b.level || (a.id < b.id ? -1 : 1),
+      )
+      for (const row of ordered) {
+        await recordEvent(client, {
+          action: 'tag.arquivada',
+          entity: 'tag',
+          entityId: row.id,
+          before: { active: true },
+          after: { active: false },
+          fields: ['active'],
+          label: row.name,
+          extra: { cascadeOf: req.params.id },
+        })
+      }
     }
 
     await client.query('COMMIT')
@@ -237,9 +285,22 @@ tagsRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: NOT_FOUND })
   }
   try {
-    const result = await withTransaction((client) =>
-      client.query('DELETE FROM tags WHERE id = $1', [req.params.id]),
-    )
+    const result = await withTransaction(async (client) => {
+      const result = await client.query(
+        `DELETE FROM tags WHERE id = $1 RETURNING ${COLUMNS}`,
+        [req.params.id],
+      )
+      if (result.rowCount > 0) {
+        await recordEvent(client, {
+          action: 'tag.apagada',
+          entity: 'tag',
+          entityId: req.params.id,
+          before: result.rows[0],
+          fields: FIELDS,
+        })
+      }
+      return result
+    })
     if (result.rowCount === 0) {
       return res.status(404).json({ error: NOT_FOUND })
     }
