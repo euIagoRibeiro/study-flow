@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { recordEvent } from '../activity.js'
 import { pool } from '../db.js'
 import {
   inFuture,
@@ -75,6 +76,76 @@ async function findExecution(db, id) {
     [id],
   )
   return result.rows[0]
+}
+
+// O registro como o evento o vê: o que a resposta traz e a duração da estimada (a sessão estimada é filha do registro e nunca
+// gera evento de sessão). A higiene do recordEvent troca a descrição pela contagem e o link pelo domínio
+const RECORD_FIELDS = [
+  'taskId',
+  'completedAt',
+  'description',
+  'rootTagId',
+  'tagIds',
+  'phase',
+  'workId',
+  'linkUrl',
+  'estimatedSeconds',
+  'measure',
+  'selections',
+  'workout',
+]
+
+// A duração da estimada sai das sessões que a rota já leu (a estimativa é exata em segundos)
+function viewOf(execution, entries) {
+  const estimate = entries.find((entry) => entry.estimated)
+  return {
+    ...execution,
+    estimatedSeconds: estimate
+      ? Math.round(
+          (new Date(estimate.endedAt) - new Date(estimate.startedAt)) / 1000,
+        )
+      : null,
+  }
+}
+
+// O que o pedido do registro mudou nas sessões reais dele, cada uma com evento próprio: a rodando que o Finalizar fechou e as
+// escolhas próprias que a troca de caminho apagou (mesmo pedido, mesmo par tx/occurred_at)
+async function sessionCascades(client, executionId, before, after, label) {
+  const old = new Map(before.map((entry) => [entry.id, entry]))
+  for (const entry of after.filter((x) => !x.estimated)) {
+    const prev = old.get(entry.id)
+    if (!prev) continue
+    if (prev.endedAt === null && entry.endedAt !== null) {
+      await recordEvent(client, {
+        action: 'sessao.pausada',
+        entity: 'sessao',
+        entityId: entry.id,
+        executionId,
+        before: prev,
+        after: entry,
+        fields: ['endedAt'],
+        label,
+      })
+    }
+    await recordEvent(client, {
+      action: 'sessao.selecoes_editadas',
+      entity: 'sessao',
+      entityId: entry.id,
+      executionId,
+      before: prev,
+      after: entry,
+      fields: ['selections'],
+      label,
+    })
+  }
+}
+
+function recordAction(before, after) {
+  if (before.completedAt === null && after.completedAt !== null)
+    return 'registro.finalizado'
+  if (before.completedAt !== null && after.completedAt === null)
+    return 'registro.reaberto'
+  return 'registro.editado'
 }
 
 const description = z
@@ -886,6 +957,20 @@ executionsRouter.post('/', async (req, res) => {
     }
     const created = await findExecution(client, id)
     const timeEntries = await entriesOf(client, id)
+    const view = viewOf(created, timeEntries)
+    await recordEvent(client, {
+      action:
+        view.completedAt === null ? 'registro.iniciado' : 'registro.criado',
+      entity: 'registro',
+      entityId: id,
+      executionId: id,
+      after: view,
+      // Só o que foi preenchido: lista vazia é "nada"
+      fields: RECORD_FIELDS.filter(
+        (f) => !(Array.isArray(view[f]) && view[f].length === 0),
+      ),
+      label: view.taskTitleAtTime,
+    })
     await client.query('COMMIT')
     res.status(201).json({ ...created, timeEntries })
   } catch (err) {
@@ -938,6 +1023,16 @@ executionsRouter.put('/:id', async (req, res) => {
   const client = await pool.connect()
   try {
     await client.query('BEGIN')
+    // A fotografia do antes, com a trava que o UPDATE abaixo pega (quem mexe nos filhos do registro trava o registro antes)
+    await client.query(
+      'SELECT 1 FROM task_executions WHERE id = $1 FOR NO KEY UPDATE',
+      [req.params.id],
+    )
+    const beforeExecution = await findExecution(client, req.params.id)
+    const beforeEntries = beforeExecution
+      ? await entriesOf(client, req.params.id)
+      : []
+    const beforeView = beforeExecution && viewOf(beforeExecution, beforeEntries)
     const result = await client.query(
       `UPDATE task_executions
        SET description = $1, completed_at = $2
@@ -1054,6 +1149,25 @@ executionsRouter.put('/:id', async (req, res) => {
       ...(await findExecution(client, req.params.id)),
       timeEntries: await entriesOf(client, req.params.id),
     }
+    // O depois é o que a resposta já leu
+    const afterView = viewOf(updated, updated.timeEntries)
+    await recordEvent(client, {
+      action: recordAction(beforeView, afterView),
+      entity: 'registro',
+      entityId: req.params.id,
+      executionId: req.params.id,
+      before: beforeView,
+      after: afterView,
+      fields: RECORD_FIELDS,
+      label: afterView.taskTitleAtTime,
+    })
+    await sessionCascades(
+      client,
+      req.params.id,
+      beforeEntries,
+      updated.timeEntries,
+      afterView.taskTitleAtTime,
+    )
     await client.query('COMMIT')
     res.json(updated)
   } catch (err) {
@@ -1120,11 +1234,22 @@ executionsRouter.put('/:id/workout', async (req, res) => {
       await client.query('ROLLBACK')
       return res.status(404).json({ error: 'Execução não encontrada' })
     }
+    const before = await findExecution(client, req.params.id)
     await setWorkout(client, req.params.id, data.workout)
     const updated = {
       ...(await findExecution(client, req.params.id)),
       timeEntries: await entriesOf(client, req.params.id),
     }
+    await recordEvent(client, {
+      action: 'registro.treino_salvo',
+      entity: 'registro',
+      entityId: req.params.id,
+      executionId: req.params.id,
+      before,
+      after: updated,
+      fields: ['workout'],
+      label: updated.taskTitleAtTime,
+    })
     await client.query('COMMIT')
     res.json(updated)
   } catch (err) {

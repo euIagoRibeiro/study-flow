@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { recordEvent } from '../activity.js'
 import { pool, withTransaction } from '../db.js'
 import { isUuid, urlField, validate } from '../validation.js'
 
@@ -8,6 +9,16 @@ import { isUuid, urlField, validate } from '../validation.js'
 export const worksRouter = Router()
 
 const NOT_FOUND = 'Obra não encontrada'
+// O link entra no evento só pelo domínio (a higiene do recordEvent)
+const FIELDS = [
+  'title',
+  'status',
+  'defaultTagId',
+  'defaultTaskId',
+  'measureId',
+  'total',
+  'url',
+]
 const DUPLICATE = 'Já existe uma obra com esse título nesse caminho'
 // As tags do caminho até `tag`, a mais funda primeiro: a medida mais próxima é a
 // da tag mais funda que declara uma, a mesma regra dos registros
@@ -201,7 +212,15 @@ worksRouter.post('/', async (req, res) => {
           work.url,
         ],
       )
-      return findWork(client, result.rows[0].id)
+      const created = await findWork(client, result.rows[0].id)
+      await recordEvent(client, {
+        action: 'obra.criada',
+        entity: 'obra',
+        entityId: created.id,
+        after: created,
+        fields: FIELDS,
+      })
+      return created
     })
     res.status(201).json(created)
   } catch (err) {
@@ -232,6 +251,7 @@ worksRouter.patch('/:id', async (req, res) => {
       return res.status(404).json({ error: NOT_FOUND })
     }
     const current = found.rows[0]
+    const before = await findWork(client, req.params.id)
     const next = { ...current, ...changes }
     if (next.defaultTagId !== current.defaultTagId) {
       await checkChoice(client, 'tags', next.defaultTagId, 'A tag')
@@ -267,6 +287,15 @@ worksRouter.patch('/:id', async (req, res) => {
       ],
     )
     const updated = await findWork(client, req.params.id)
+    await recordEvent(client, {
+      action: 'obra.editada',
+      entity: 'obra',
+      entityId: req.params.id,
+      before,
+      after: updated,
+      fields: FIELDS,
+      label: updated.title,
+    })
     await client.query('COMMIT')
     res.json(updated)
   } catch (err) {
@@ -285,9 +314,24 @@ worksRouter.delete('/:id', async (req, res) => {
     return res.status(404).json({ error: NOT_FOUND })
   }
   try {
-    const result = await withTransaction((client) =>
-      client.query('DELETE FROM works WHERE id = $1', [req.params.id]),
-    )
+    const result = await withTransaction(async (client) => {
+      const result = await client.query(
+        `DELETE FROM works WHERE id = $1
+         RETURNING title, status, default_tag_id AS "defaultTagId", default_task_id AS "defaultTaskId",
+                   measure_id AS "measureId", total::float8 AS total, url`,
+        [req.params.id],
+      )
+      if (result.rowCount > 0) {
+        await recordEvent(client, {
+          action: 'obra.apagada',
+          entity: 'obra',
+          entityId: req.params.id,
+          before: result.rows[0],
+          fields: FIELDS,
+        })
+      }
+      return result
+    })
     if (result.rowCount === 0) {
       return res.status(404).json({ error: NOT_FOUND })
     }

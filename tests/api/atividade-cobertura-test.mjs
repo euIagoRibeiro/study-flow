@@ -1,17 +1,17 @@
 // Cobertura da Atividade (fatia 1a, commit (iii)): toda rota de escrita deixa evento. App EM PROCESSO (BACKEND_DIR ou o real).
 // (a) Estática: as rotas de escrita lidas do código (Router.post/put/patch/delete + a montagem do app.js) batem uma a uma com os
-//     cenários daqui; rota nova sem cenário FALHA. PENDENTES = as do commit (iii-b), nomeadas; a lista tem que ser exatamente elas.
+//     cenários daqui; rota nova sem cenário FALHA.
 // (b) Dinâmica: cada cenário faz uma mudança real e confere pelo menos 1 evento da ação, da entidade e do id esperados, todos os
 //     eventos do pedido com o mesmo par (tx, occurred_at); uma recusa por rota não deixa evento; um pedido sem mudança não deixa evento.
 // Só conta eventos de depois do maior id do começo de cada pedido e das entidades que a bateria criou (a tabela só aceita inserção:
-// os eventos dos testes ficam). Dados próprios (prefixo teste-atvc), apagados no fim.
+// os eventos dos testes ficam). Dados próprios (prefixo teste-atvc), apagados no fim; pausa a sessão rodando do seed e a devolve.
 // Uso (raiz do repo): node --env-file=backend/.env tests/api/atividade-cobertura-test.mjs
 import { readdirSync, readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import pg from 'pg'
 import { sessionCookie } from '../sessao.mjs'
-import { deleteExecutions } from '../limpeza.mjs'
+import { deleteExecutions, pauseRunning, resumeRunning } from '../limpeza.mjs'
 
 if (!process.env.DATABASE_URL || !process.env.TEST_PASSWORD) {
   console.error('DATABASE_URL ou TEST_PASSWORD ausente: rode com --env-file=backend/.env')
@@ -29,10 +29,6 @@ const check = (name, ok, detail = '') => {
   console.log(`${ok ? 'OK    ' : 'FALHOU'} ${name}${ok ? '' : ` (${detail})`}`)
 }
 
-// As do commit (iii-b): eventos de obra, registro e sessão ainda não existem
-const PENDENTES = ['POST /works', 'PATCH /works/:id', 'DELETE /works/:id', 'POST /executions', 'PUT /executions/:id',
-  'PUT /executions/:id/workout', 'POST /time-entries', 'PUT /time-entries/:id', 'PATCH /time-entries/:id',
-  'PUT /time-entries/:id/selections', 'DELETE /time-entries/:id']
 
 // ---- (a) as rotas de escrita, lidas do código
 function writeRoutes() {
@@ -71,6 +67,7 @@ const eventsAfter = async (from) => (await pool.query(
 async function cleanAll() {
   const ex = await pool.query('SELECT e.id FROM task_executions e JOIN tasks t ON t.id = e.task_id WHERE t.title LIKE $1', [`${P}%`])
   await deleteExecutions(pool, ex.rows.map((r) => r.id))
+  await pool.query('DELETE FROM works WHERE title LIKE $1', [`${P}%`])
   await pool.query('DELETE FROM exercises WHERE name LIKE $1', [`${P}%`])
   await pool.query('DELETE FROM measure_kinds WHERE measure_id IN (SELECT id FROM measures WHERE name LIKE $1)', [`${P}%`])
   await pool.query('DELETE FROM measures WHERE name LIKE $1', [`${P}%`])
@@ -82,7 +79,8 @@ async function cleanAll() {
 
 const covered = new Set()
 // A linha que a rota gravou: o xmin dela é a transação do pedido (o tx do evento, em 32 bits). Prova que o evento entrou NA transação
-const TABLE = { tarefa: 'tasks', tag: 'tags', exercicio: 'exercises', medida: 'measures', tipo_medida: 'measure_kinds', selecao: 'selections', opcao: 'selection_options' }
+const TABLE = { tarefa: 'tasks', tag: 'tags', exercicio: 'exercises', medida: 'measures', tipo_medida: 'measure_kinds', selecao: 'selections', opcao: 'selection_options',
+  obra: 'works', registro: 'task_executions', sessao: 'time_entries' }
 // Um pedido que muda algo: pelo menos 1 evento da ação na entidade, e todos os eventos do pedido no mesmo par (tx, occurred_at)
 async function changes(route, [method, path, body], status, expected) {
   covered.add(route)
@@ -95,7 +93,8 @@ async function changes(route, [method, path, body], status, expected) {
   check(`${route}: ${status} e o evento ${expected.action}`, r.status === status && hit.length >= 1,
     `${detail(r)}; eventos: ${ev.map((e) => e.action).join(',') || 'nenhum'}`)
   check(`${route}: os eventos do pedido na mesma transação (um par tx, occurred_at)`, ev.length > 0 && new Set(ev.map((e) => `${e.tx} ${e.at}`)).size === 1, `${ev.length} eventos`)
-  if (method !== 'DELETE' && hit.length) {
+  // Treino e escolhas da sessão só travam a linha do registro ou da sessão (gravam nas filhas): sem xmin a conferir
+  if (method !== 'DELETE' && hit.length && expected.xmin !== false) {
     const entity = expected.action.split('.')[0]
     const row = (await pool.query(`SELECT xmin::text AS x FROM ${TABLE[entity]} WHERE id = $1`, [id])).rows[0]
     const tx32 = String(BigInt(hit[0].tx) % 4294967296n)
@@ -112,6 +111,7 @@ async function silent(route, label, [method, path, body], status) {
 }
 
 await cleanAll()
+const seedSession = await pauseRunning(pool)
 let server
 try {
   // (a)
@@ -201,21 +201,82 @@ try {
   await changes('DELETE /selections/:id', ['DELETE', `/selections/${S}`], 204, { action: 'selecao.apagada', entityId: S })
   await silent('DELETE /selections/:id', 'recusa', ['DELETE', `/selections/${GHOST}`], 404)
 
+  // ---- obra
+  const RW = (await must('POST', '/tags', { name: `${P} obras` })).id
+  const TW = (await must('POST', '/tasks', { title: `${P} ler` })).id
+  r = await changes('POST /works', ['POST', '/works', { title: `${P} obra`, defaultTagId: RW, defaultTaskId: TW }], 201, { action: 'obra.criada', entityId: (x) => x.body.id })
+  const W = r.body.id
+  await silent('POST /works', 'recusa', ['POST', '/works', { title: `${P} obra`, defaultTagId: RW, defaultTaskId: TW }], 409)
+  await changes('PATCH /works/:id', ['PATCH', `/works/${W}`, { status: 'pausado' }], 200, { action: 'obra.editada', entityId: W })
+  await silent('PATCH /works/:id', 'sem mudança', ['PATCH', `/works/${W}`, { status: 'pausado' }], 200)
+  await silent('PATCH /works/:id', 'recusa', ['PATCH', `/works/${GHOST}`, { status: 'pausado' }], 404)
+  const W2 = (await must('POST', '/works', { title: `${P} obra 2`, defaultTagId: RW, defaultTaskId: TW })).id
+  await changes('DELETE /works/:id', ['DELETE', `/works/${W2}`], 204, { action: 'obra.apagada', entityId: W2 })
+
+  // ---- registro
+  const day = (hh) => `2025-03-14T${String(hh).padStart(2, '0')}:00:00.000Z`
+  r = await changes('POST /executions', ['POST', '/executions', { taskId: TW, description: 'frase inventada', completedAt: day(10), workId: W }], 201,
+    { action: 'registro.criado', entityId: (x) => x.body.id })
+  const E = r.body.id
+  await silent('POST /executions', 'recusa', ['POST', '/executions', { taskId: GHOST, completedAt: day(10) }], 400)
+  await silent('DELETE /works/:id', 'recusa', ['DELETE', `/works/${W}`], 409)
+  await changes('PUT /executions/:id', ['PUT', `/executions/${E}`, { description: 'outra frase inventada', completedAt: day(10) }], 200, { action: 'registro.editado', entityId: E })
+  await silent('PUT /executions/:id', 'sem mudança', ['PUT', `/executions/${E}`, { description: 'outra frase inventada', completedAt: day(10) }], 200)
+  await silent('PUT /executions/:id', 'recusa', ['PUT', `/executions/${GHOST}`, { description: null, completedAt: day(10) }], 404)
+  const RT = (await must('POST', '/tags', { name: `${P} treino` })).id
+  await must('PATCH', `/tags/${RT}`, { tracksWorkout: true })
+  const XT = (await must('POST', '/exercises', { name: `${P} supino` })).id
+  const TT = (await must('POST', '/tasks', { title: `${P} treinar` })).id
+  const ET = (await must('POST', '/executions', { taskId: TT, completedAt: day(11), rootTagId: RT })).id
+  await changes('PUT /executions/:id/workout', ['PUT', `/executions/${ET}/workout`, { workout: [{ exerciseId: XT, sets: [{ reps: 8 }] }] }], 200,
+    { action: 'registro.treino_salvo', entityId: ET, xmin: false })
+  await silent('PUT /executions/:id/workout', 'recusa', ['PUT', `/executions/${GHOST}/workout`, { workout: [] }], 404)
+
+  // ---- sessão
+  const TS = (await must('POST', '/tasks', { title: `${P} cronometrar` })).id
+  const EO = (await must('POST', '/executions', { taskId: TS, completedAt: null })).id
+  const ago = (min) => new Date(Date.now() - min * 60000).toISOString()
+  const start = ago(30)
+  r = await changes('POST /time-entries', ['POST', '/time-entries', { taskExecutionId: EO, startedAt: start }], 201, { action: 'sessao.iniciada', entityId: (x) => x.body.id })
+  const SO = r.body.id
+  await silent('POST /time-entries', 'recusa', ['POST', '/time-entries', { taskExecutionId: EO, startedAt: ago(5) }], 409)
+  const end = ago(10)
+  await changes('PUT /time-entries/:id', ['PUT', `/time-entries/${SO}`, { startedAt: start, endedAt: end }], 200, { action: 'sessao.pausada', entityId: SO })
+  await silent('PUT /time-entries/:id', 'sem mudança', ['PUT', `/time-entries/${SO}`, { startedAt: start, endedAt: end }], 200)
+  await silent('PUT /time-entries/:id', 'recusa', ['PUT', `/time-entries/${GHOST}`, { startedAt: start, endedAt: end }], 404)
+  await changes('PATCH /time-entries/:id', ['PATCH', `/time-entries/${SO}`, { note: 'frase inventada da sessão' }], 200, { action: 'sessao.nota_editada', entityId: SO })
+  const EE = (await must('POST', '/executions', { taskId: TT, completedAt: day(12), estimatedMinutes: 10 })).id
+  const SE = mine((await pool.query('SELECT id FROM time_entries WHERE task_execution_id = $1 AND estimated', [EE])).rows[0].id)
+  await silent('PATCH /time-entries/:id', 'recusa', ['PATCH', `/time-entries/${SE}`, { note: 'frase inventada' }], 400)
+  const RS2 = (await must('POST', '/tags', { name: `${P} sessão` })).id
+  const SEL = await must('POST', '/selections', { tagId: RS2, name: `${P} local`, options: [`${P} casa`, `${P} rua`] })
+  const OPT = mine(SEL.options[0].id)
+  const ES = (await must('POST', '/executions', { taskId: TT, completedAt: day(13), rootTagId: RS2 })).id
+  const insert = async (from, to) => mine((await pool.query('INSERT INTO time_entries (task_execution_id, started_at, ended_at) VALUES ($1, $2, $3) RETURNING id', [ES, from, to])).rows[0].id)
+  const S1 = await insert('2025-03-14T11:00:00Z', '2025-03-14T11:30:00Z')
+  const S2 = await insert('2025-03-14T12:00:00Z', '2025-03-14T12:30:00Z')
+  await changes('PUT /time-entries/:id/selections', ['PUT', `/time-entries/${S1}/selections`, { selectionOptionIds: [OPT] }], 200,
+    { action: 'sessao.selecoes_editadas', entityId: S1, xmin: false })
+  await silent('PUT /time-entries/:id/selections', 'sem mudança', ['PUT', `/time-entries/${S1}/selections`, { selectionOptionIds: [OPT] }], 200)
+  await silent('PUT /time-entries/:id/selections', 'recusa', ['PUT', `/time-entries/${SE}/selections`, { selectionOptionIds: [] }], 400)
+  await changes('DELETE /time-entries/:id', ['DELETE', `/time-entries/${S2}`], 200, { action: 'sessao.excluida', entityId: S2 })
+  await silent('DELETE /time-entries/:id', 'recusa', ['DELETE', `/time-entries/${S1}`], 409)
+
   // ---- (a) cada rota do código tem cenário (ou está nomeada como pendente), e nenhum cenário sobra
-  const missing = routes.filter((x) => !covered.has(x) && !PENDENTES.includes(x))
+  const missing = routes.filter((x) => !covered.has(x))
   check('toda rota de escrita do código tem cenário de cobertura', missing.length === 0, `sem cenário: ${missing.join(', ')}`)
-  const ghosts = [...covered, ...PENDENTES].filter((x) => !routes.includes(x))
-  check('nenhum cenário ou pendente de rota que não existe', ghosts.length === 0, ghosts.join(', '))
-  check('as pendentes são exatamente as 11 do commit (iii-b), e nenhuma delas tem cenário',
-    PENDENTES.length === 11 && PENDENTES.every((x) => routes.includes(x) && !covered.has(x)), PENDENTES.join(', '))
+  const ghosts = [...covered].filter((x) => !routes.includes(x))
+  check('nenhum cenário de rota que não existe', ghosts.length === 0, ghosts.join(', '))
+  check('as 31 rotas de escrita cobertas', covered.size === 31, `${covered.size}`)
 } catch (err) {
   check(`bateria sem erro inesperado: ${err.message}`, false)
 } finally {
   server?.close()
   await cleanAll().catch((err) => check(`limpeza: ${err.message}`, false))
+  await resumeRunning(pool, seedSession)
   const left = await pool.query(`SELECT (SELECT count(*) FROM tasks WHERE title LIKE $1) + (SELECT count(*) FROM tags WHERE name LIKE $1)
     + (SELECT count(*) FROM exercises WHERE name LIKE $1) + (SELECT count(*) FROM measures WHERE name LIKE $1)
-    + (SELECT count(*) FROM selections WHERE name LIKE $1) AS n`, [`${P}%`])
+    + (SELECT count(*) FROM selections WHERE name LIKE $1) + (SELECT count(*) FROM works WHERE title LIKE $1) AS n`, [`${P}%`])
   check('nada de teste sobrou (fora os eventos, que ficam)', Number(left.rows[0].n) === 0)
   await pool.end()
 }

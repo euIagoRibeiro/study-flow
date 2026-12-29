@@ -1,14 +1,19 @@
-// Conteúdo dos eventos da Atividade (fatia 1a, commit (iii)). App EM PROCESSO (BACKEND_DIR ou o real). Para cada rota coberta:
+// Conteúdo dos eventos da Atividade (fatia 1a, commits (iii-a) e (iii-b)). App EM PROCESSO (BACKEND_DIR ou o real). Para cada rota:
 // a ação e o before/after EXATOS (só o diff; nomes legíveis em label; criar só com o depois, apagar só com o antes), arquivar e reativar
 // pela mudança do active, a cascata das tags (um evento por descendente, com cascadeOf e o mesmo par tx/occurred_at), pedido sem
 // mudança sem evento, e duas edições seguidas com dois eventos (a janela é só das ações automáticas). Mais as funções puras do
 // activity.js: diff pelos valores reais, higiene em profundidade (nota e descrição viram contagem, link vira domínio), resumo acima
-// de 4 KB (o pior caso de treino), o nome das ações. Dados próprios (prefixo teste-atv), apagados no fim; os eventos ficam.
+// de 4 KB (o pior caso de treino), o nome das ações. No (iii-b): obra (link só pelo domínio), registro (descrição só pela contagem,
+// a estimada no registro e nunca como sessão, o Finalizar com a sessão que ele fecha, o Desfazer, a troca de caminho com as escolhas que
+// a sessão perde), sessão (as 5 rotas), a janela de 10 min encurtada a 2 s (nota e treino: uma por rajada, por entidade) e o pior caso de
+// treino pela API (grava, evento resumido). Dados próprios (prefixo teste-atv), apagados no fim; os eventos ficam; pausa a sessão rodando
+// do seed e a devolve.
 // Uso (raiz do repo): node --env-file=backend/.env tests/api/atividade-test.mjs
 import { dirname, join } from 'node:path'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import pg from 'pg'
 import { sessionCookie } from '../sessao.mjs'
+import { deleteExecutions, pauseRunning, resumeRunning } from '../limpeza.mjs'
 
 if (!process.env.DATABASE_URL || !process.env.TEST_PASSWORD) {
   console.error('DATABASE_URL ou TEST_PASSWORD ausente: rode com --env-file=backend/.env')
@@ -19,6 +24,8 @@ const BACKEND = process.env.BACKEND_DIR ?? REAL
 const mod = (file) => import(pathToFileURL(join(BACKEND, 'src', file)).href)
 const pool = new pg.Pool({ connectionString: process.env.DATABASE_URL })
 const P = 'teste-atv'
+// A janela das gravações automáticas, encurtada só no app desta bateria (o recordEvent lê a cada evento)
+process.env.ACTIVITY_WINDOW_MS = '2000'
 const results = []
 const check = (name, ok, detail = '') => {
   results.push(ok)
@@ -39,9 +46,10 @@ async function api(method, path, body) {
 }
 const maxId = async () => Number((await pool.query('SELECT coalesce(max(id), 0) AS m FROM activity_events')).rows[0].m)
 const known = new Set()
+// Os eventos das entidades da bateria e os de qualquer sessão de um registro dela (inclusive a estimada, que nasce dentro dele)
 const eventsAfter = async (from) => (await pool.query(
   `SELECT action, entity, entity_id AS "entityId", execution_id AS "executionId", before, after, tx::text, occurred_at::text AS at
-   FROM activity_events WHERE id > $1 AND entity_id = ANY($2::uuid[]) ORDER BY id`, [from, [...known]])).rows
+   FROM activity_events WHERE id > $1 AND (entity_id = ANY($2::uuid[]) OR execution_id = ANY($2::uuid[])) ORDER BY id`, [from, [...known]])).rows
 
 // Faz o pedido e confere os eventos dele, exatos e na ordem: [{ id, action, before, after }]
 async function expect(name, [method, path, body], status, wanted) {
@@ -56,6 +64,9 @@ async function expect(name, [method, path, body], status, wanted) {
 }
 
 async function cleanAll() {
+  const ex = await pool.query('SELECT e.id FROM task_executions e JOIN tasks t ON t.id = e.task_id WHERE t.title LIKE $1', [`${P}%`])
+  await deleteExecutions(pool, ex.rows.map((r) => r.id))
+  await pool.query('DELETE FROM works WHERE title LIKE $1', [`${P}%`])
   await pool.query('DELETE FROM exercises WHERE name LIKE $1', [`${P}%`])
   await pool.query('DELETE FROM measure_kinds WHERE measure_id IN (SELECT id FROM measures WHERE name LIKE $1)', [`${P}%`])
   await pool.query('DELETE FROM measures WHERE name LIKE $1', [`${P}%`])
@@ -66,6 +77,7 @@ async function cleanAll() {
 }
 
 await cleanAll()
+const seedSession = await pauseRunning(pool)
 let server
 try {
   // ---- funções puras
@@ -200,6 +212,127 @@ try {
     [{ id: S, action: 'selecao.apagada', before: { tagId: RS, name: `${P} meio`, multiple: true, active: false, options: [`${P} papel`, `${P} tela`] }, after: null }])
   known.add(O1)
 
+  // ======== (iii-b) obra, registro e sessão
+  const day = (d, hh, mm = 0) => `2025-03-${String(d).padStart(2, '0')}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00.000Z`
+  const sleep = (ms) => new Promise((done) => setTimeout(done, ms))
+  const RW = (await must('POST', '/tags', { name: `${P} obras` })).id
+  const tw = `${P} ler`
+  const TW = (await must('POST', '/tasks', { title: tw })).id
+
+  // ---- obra (o link só pelo domínio)
+  x = await expect('obra criada (link só pelo domínio)', ['POST', '/works', { title: `${P} obra`, defaultTagId: RW, defaultTaskId: TW, url: 'https://www.exemplo.com/livro?is=abc' }], 201,
+    (r) => [{ id: r.body.id, action: 'obra.criada', before: null, after: { title: `${P} obra`, status: 'em_andamento', defaultTagId: RW, defaultTaskId: TW, urlDomain: 'exemplo.com' } }])
+  const W = x.r.body.id
+  await expect('obra pausada', ['PATCH', `/works/${W}`, { status: 'pausado' }], 200,
+    [{ id: W, action: 'obra.editada', before: { status: 'em_andamento' }, after: { status: 'pausado', label: `${P} obra` } }])
+  await expect('obra com outro link', ['PATCH', `/works/${W}`, { url: 'https://outro.org/x?y=1' }], 200,
+    [{ id: W, action: 'obra.editada', before: { urlDomain: 'exemplo.com' }, after: { urlDomain: 'outro.org', label: `${P} obra` } }])
+  const W2 = (await must('POST', '/works', { title: `${P} obra 2`, defaultTagId: RW, defaultTaskId: TW })).id
+  await expect('obra apagada', ['DELETE', `/works/${W2}`], 204,
+    [{ id: W2, action: 'obra.apagada', before: { title: `${P} obra 2`, status: 'em_andamento', defaultTagId: RW, defaultTaskId: TW }, after: null }])
+
+  // ---- registro
+  x = await expect('registro criado (descrição e link sem o texto)', ['POST', '/executions', { taskId: TW, description: 'frase inventada um', completedAt: day(15, 10), workId: W, linkUrl: 'https://www.video.exemplo.com/v?is=xyz' }], 201,
+    (r) => [{ id: r.body.id, action: 'registro.criado', before: null, after: { taskId: TW, completedAt: day(15, 10), descriptionChars: 18, workId: W, linkDomain: 'video.exemplo.com', label: tw } }])
+  const E1 = x.r.body.id
+  await expect('lápis: descrição trocada por outra do mesmo tamanho', ['PUT', `/executions/${E1}`, { description: 'frase inventada xx', completedAt: day(15, 10) }], 200,
+    [{ id: E1, action: 'registro.editado', before: { descriptionChars: 18 }, after: { descriptionChars: 18, label: tw } }])
+  await expect('lápis sem mudança: nenhum evento', ['PUT', `/executions/${E1}`, { description: 'frase inventada xx', completedAt: day(15, 10) }], 200, [])
+  x = await expect('registro com duração estimada', ['POST', '/executions', { taskId: TW, completedAt: day(16, 10), estimatedMinutes: 10 }], 201,
+    (r) => [{ id: r.body.id, action: 'registro.criado', before: null, after: { taskId: TW, completedAt: day(16, 10), estimatedSeconds: 600, label: tw } }])
+  const EE = x.r.body.id
+  await expect('estimativa trocada: no registro, sem evento de sessão', ['PUT', `/executions/${EE}`, { description: null, completedAt: day(16, 10), estimatedSeconds: 900 }], 200,
+    [{ id: EE, action: 'registro.editado', before: { estimatedSeconds: 600 }, after: { estimatedSeconds: 900, label: tw } }])
+  await expect('"Quando" mudou: a estimada acompanha, só o completedAt no evento', ['PUT', `/executions/${EE}`, { description: null, completedAt: day(16, 11) }], 200,
+    [{ id: EE, action: 'registro.editado', before: { completedAt: day(16, 10) }, after: { completedAt: day(16, 11), label: tw } }])
+
+  // Iniciar, sessão, Finalizar (fecha a sessão: evento próprio), Desfazer
+  const to = `${P} cronometrar`
+  const TO = (await must('POST', '/tasks', { title: to })).id
+  x = await expect('registro iniciado', ['POST', '/executions', { taskId: TO, completedAt: null }], 201,
+    (r) => [{ id: r.body.id, action: 'registro.iniciado', before: null, after: { taskId: TO, label: to } }])
+  const EO = x.r.body.id
+  const ago = (min) => new Date(Math.floor((Date.now() - min * 60000) / 1000) * 1000).toISOString()
+  const s0 = ago(40)
+  x = await expect('sessão iniciada', ['POST', '/time-entries', { taskExecutionId: EO, startedAt: s0 }], 201,
+    (r) => [{ id: r.body.id, action: 'sessao.iniciada', before: null, after: { startedAt: s0, label: to } }])
+  const SO = x.r.body.id
+  const fim = ago(1)
+  x = await expect('Finalizar: o registro e a sessão que ele fechou', ['PUT', `/executions/${EO}`, { description: null, completedAt: fim }], 200, [
+    { id: EO, action: 'registro.finalizado', before: { completedAt: null }, after: { completedAt: fim, label: to } },
+    { id: SO, action: 'sessao.pausada', before: { endedAt: null }, after: { endedAt: fim, label: to } },
+  ])
+  check('Finalizar: um pedido só, e a sessão aponta para o registro', x.ev.length === 2 && new Set(x.ev.map((e) => `${e.tx} ${e.at}`)).size === 1 && x.ev[1].executionId === EO)
+  await expect('Desfazer: o registro reaberto', ['PUT', `/executions/${EO}`, { description: null, completedAt: null }], 200,
+    [{ id: EO, action: 'registro.reaberto', before: { completedAt: fim }, after: { completedAt: null, label: to } }])
+  await expect('sessão reaberta', ['PUT', `/time-entries/${SO}`, { startedAt: s0, endedAt: null }], 200,
+    [{ id: SO, action: 'sessao.reaberta', before: { endedAt: fim }, after: { endedAt: null, label: to } }])
+  const fim2 = ago(2)
+  await expect('sessão pausada', ['PUT', `/time-entries/${SO}`, { startedAt: s0, endedAt: fim2 }], 200,
+    [{ id: SO, action: 'sessao.pausada', before: { endedAt: null }, after: { endedAt: fim2, label: to } }])
+  const s1 = ago(45)
+  await expect('sessão editada (só o início)', ['PUT', `/time-entries/${SO}`, { startedAt: s1, endedAt: fim2 }], 200,
+    [{ id: SO, action: 'sessao.editada', before: { startedAt: s0 }, after: { startedAt: s1, label: to } }])
+
+  // Troca de caminho: as escolhas próprias da sessão que saem viram evento da sessão
+  const RA = (await must('POST', '/tags', { name: `${P} caminho a` })).id
+  const RB = (await must('POST', '/tags', { name: `${P} caminho b` })).id
+  const SA = await must('POST', '/selections', { tagId: RA, name: `${P} lugar`, options: [`${P} casa`, `${P} rua`] })
+  known.add(SA.id)
+  const OA = SA.options[0].id
+  known.add(OA)
+  const ER = (await must('POST', '/executions', { taskId: TW, completedAt: day(17, 10), rootTagId: RA })).id
+  const insert = async (exec, from, toAt) => {
+    const id = (await pool.query('INSERT INTO time_entries (task_execution_id, started_at, ended_at) VALUES ($1, $2, $3) RETURNING id', [exec, from, toAt])).rows[0].id
+    known.add(id)
+    return id
+  }
+  const SR = await insert(ER, day(17, 9), day(17, 9, 30))
+  await expect('escolha própria da sessão', ['PUT', `/time-entries/${SR}/selections`, { selectionOptionIds: [OA] }], 200,
+    [{ id: SR, action: 'sessao.selecoes_editadas', before: { selections: [] }, after: { selections: [{ selectionId: SA.id, optionIds: [OA] }], label: tw } }])
+  await expect('caminho trocado: o registro e a escolha que a sessão perdeu', ['PUT', `/executions/${ER}`, { description: null, completedAt: day(17, 10), rootTagId: RB, tagIds: [] }], 200, [
+    { id: ER, action: 'registro.editado', before: { rootTagId: RA }, after: { rootTagId: RB, label: tw } },
+    { id: SR, action: 'sessao.selecoes_editadas', before: { selections: [{ selectionId: SA.id, optionIds: [OA] }] }, after: { selections: [], label: tw } },
+  ])
+
+  // Nota: uma por rajada (a janela, encurtada a 2 s nesta bateria), por sessão; nunca o texto
+  const SR2 = await insert(ER, day(17, 8), day(17, 8, 30))
+  await expect('nota escrita: só a contagem', ['PATCH', `/time-entries/${SR}`, { note: 'frase inventada um' }], 200,
+    [{ id: SR, action: 'sessao.nota_editada', before: { noteChars: null }, after: { noteChars: 18, label: tw } }])
+  await expect('nota de novo, dentro da janela: nenhum evento', ['PATCH', `/time-entries/${SR}`, { note: 'frase inventada dois' }], 200, [])
+  await expect('nota de OUTRA sessão, dentro da janela: grava', ['PATCH', `/time-entries/${SR2}`, { note: 'frase inventada' }], 200,
+    [{ id: SR2, action: 'sessao.nota_editada', before: { noteChars: null }, after: { noteChars: 15, label: tw } }])
+  await sleep(2300)
+  await expect('depois da janela, nota do mesmo tamanho com outro texto: grava', ['PATCH', `/time-entries/${SR}`, { note: 'frase inventada tres' }], 200,
+    [{ id: SR, action: 'sessao.nota_editada', before: { noteChars: 20 }, after: { noteChars: 20, label: tw } }])
+  await expect('sessão excluída (nota e escolhas só como contagem e ids)', ['DELETE', `/time-entries/${SR2}`], 200,
+    [{ id: SR2, action: 'sessao.excluida', before: { startedAt: day(17, 8), endedAt: day(17, 8, 30), noteChars: 15, selections: [], label: tw }, after: null }])
+
+  // Treino: o pior caso grava (200) com o evento resumido. A janela num outro registro, com treino pequeno: o pior caso demora mais que a
+  // janela encurtada (o occurred_at é o começo da transação), o que com os 10 min de verdade não acontece
+  const RTW = (await must('POST', '/tags', { name: `${P} academia` })).id
+  await must('PATCH', `/tags/${RTW}`, { tracksWorkout: true })
+  const tt = `${P} treinar`
+  const TT = (await must('POST', '/tasks', { title: tt })).id
+  const ET = (await must('POST', '/executions', { taskId: TT, completedAt: day(18, 10), rootTagId: RTW })).id
+  const exercises = []
+  for (let i = 0; i < 30; i++) exercises.push((await must('POST', '/exercises', { name: `${P} exercício ${i}` })).id)
+  const worstWorkout = exercises.map((exerciseId) => ({ exerciseId, sets: Array.from({ length: 50 }, () => ({ reps: 1000, weightKg: 9999.99 })) }))
+  await expect('pior caso de treino (30 × 50): grava, e o evento sai resumido', ['PUT', `/executions/${ET}/workout`, { workout: worstWorkout }], 200,
+    [{ id: ET, action: 'registro.treino_salvo', before: { workout: null }, after: { workout: { exercises: 30, sets: 1500 }, label: tt, summarized: true } }])
+  const ETW = (await must('POST', '/executions', { taskId: TT, completedAt: day(19, 10), rootTagId: RTW })).id
+  const set = { reps: 8, weightKg: null }
+  const wk = (n) => [{ exerciseId: exercises[0], sets: Array.from({ length: n }, () => ({ reps: 8 })) }]
+  const shown = (n) => [{ exerciseId: exercises[0], sets: Array.from({ length: n }, () => set) }]
+  await expect('treino série a série: a 1ª gravação da rajada grava', ['PUT', `/executions/${ETW}/workout`, { workout: wk(1) }], 200,
+    [{ id: ETW, action: 'registro.treino_salvo', before: { workout: null }, after: { workout: shown(1), label: tt } }])
+  await expect('a série seguinte, dentro da janela: nenhum evento', ['PUT', `/executions/${ETW}/workout`, { workout: wk(2) }], 200, [])
+  await sleep(2300)
+  await expect('depois da janela: outro evento (o antes é o que a gravação sem evento deixou)', ['PUT', `/executions/${ETW}/workout`, { workout: wk(3) }], 200,
+    [{ id: ETW, action: 'registro.treino_salvo', before: { workout: shown(2) }, after: { workout: shown(3), label: tt } }])
+  const texto = (await pool.query("SELECT count(*) AS n FROM activity_events WHERE entity_id = ANY($1::uuid[]) AND (coalesce(before::text, '') || coalesce(after::text, '')) ~ '(inventada|is=abc|is=xyz|/livro|/v\\?)'", [[...known]])).rows[0].n
+  check('nenhum texto de nota ou descrição, nem caminho de link, nos eventos', Number(texto) === 0, texto)
+
   // ---- em todos os eventos desta rodada: nenhuma chave de texto em profundidade nenhuma
   const all = (await pool.query("SELECT count(*) AS n FROM activity_events WHERE entity_id = ANY($1::uuid[]) AND (jsonb_path_exists(coalesce(before, '{}'), 'lax $.**.note') OR jsonb_path_exists(coalesce(after, '{}'), 'lax $.**.description'))", [[...known]])).rows[0].n
   check('nenhum evento desta rodada traz chave note ou description', Number(all) === 0, all)
@@ -208,9 +341,10 @@ try {
 } finally {
   server?.close()
   await cleanAll().catch((err) => check(`limpeza: ${err.message}`, false))
+  await resumeRunning(pool, seedSession)
   const left = await pool.query(`SELECT (SELECT count(*) FROM tasks WHERE title LIKE $1) + (SELECT count(*) FROM tags WHERE name LIKE $1)
     + (SELECT count(*) FROM exercises WHERE name LIKE $1) + (SELECT count(*) FROM measures WHERE name LIKE $1)
-    + (SELECT count(*) FROM selections WHERE name LIKE $1) AS n`, [`${P}%`])
+    + (SELECT count(*) FROM selections WHERE name LIKE $1) + (SELECT count(*) FROM works WHERE title LIKE $1) AS n`, [`${P}%`])
   check('nada de teste sobrou (fora os eventos, que ficam)', Number(left.rows[0].n) === 0)
   await pool.end()
 }

@@ -1,5 +1,6 @@
 import { Router } from 'express'
 import { z } from 'zod'
+import { recordEvent } from '../activity.js'
 import { pool, withTransaction } from '../db.js'
 import {
   checkChoices,
@@ -33,6 +34,24 @@ export const TIME_ENTRY_COLUMNS = `id,
            GROUP BY tes.selection_id, s.name) g),
     '[]') AS selections`
 const COLUMNS = TIME_ENTRY_COLUMNS
+
+// A sessão antes do pedido (com a trava que a escrita pegaria) e o título do registro dela, o nome legível do evento
+async function entryBefore(client, id, lock) {
+  const result = await client.query(
+    `SELECT ${COLUMNS}, (SELECT task_title_at_time FROM task_executions e
+                         WHERE e.id = time_entries.task_execution_id) AS "taskTitle"
+     FROM time_entries WHERE id = $1 ${lock}`,
+    [id],
+  )
+  return result.rows[0] ?? null
+}
+
+function entryAction(before, after) {
+  if (before.endedAt === null && after.endedAt !== null) return 'sessao.pausada'
+  if (before.endedAt !== null && after.endedAt === null)
+    return 'sessao.reaberta'
+  return 'sessao.editada'
+}
 
 const startedAt = isoDateTime('startedAt precisa ser uma data ISO')
 
@@ -107,8 +126,8 @@ timeEntriesRouter.post('/', async (req, res) => {
   }
 
   try {
-    const result = await withTransaction((client) =>
-      client.query(
+    const result = await withTransaction(async (client) => {
+      const result = await client.query(
         `INSERT INTO time_entries (task_execution_id, started_at)
          SELECT id, $2
          FROM task_executions
@@ -116,8 +135,21 @@ timeEntriesRouter.post('/', async (req, res) => {
          FOR SHARE
          RETURNING ${COLUMNS}`,
         [entry.taskExecutionId, entry.startedAt],
-      ),
-    )
+      )
+      if (result.rowCount > 0) {
+        const created = await entryBefore(client, result.rows[0].id, '')
+        await recordEvent(client, {
+          action: 'sessao.iniciada',
+          entity: 'sessao',
+          entityId: created.id,
+          executionId: created.taskExecutionId,
+          after: created,
+          fields: ['startedAt'],
+          label: created.taskTitle,
+        })
+      }
+      return result
+    })
     if (result.rowCount === 0) {
       return res
         .status(400)
@@ -157,6 +189,11 @@ timeEntriesRouter.put('/:id', async (req, res) => {
     // tipo de $2 (erro 42P08, testado). Estimada: só pelo registro, que é
     // a âncora dela
     const outcome = await withTransaction(async (client) => {
+      const before = await entryBefore(
+        client,
+        req.params.id,
+        'FOR NO KEY UPDATE',
+      )
       const result = await client.query(
         `UPDATE time_entries
          SET started_at = $1, ended_at = $2
@@ -169,7 +206,20 @@ timeEntriesRouter.put('/:id', async (req, res) => {
          RETURNING ${COLUMNS}`,
         [changes.startedAt, changes.endedAt, req.params.id],
       )
-      if (result.rowCount > 0) return { status: 200, body: result.rows[0] }
+      if (result.rowCount > 0) {
+        const after = result.rows[0]
+        await recordEvent(client, {
+          action: entryAction(before, after),
+          entity: 'sessao',
+          entityId: after.id,
+          executionId: after.taskExecutionId,
+          before,
+          after,
+          fields: ['startedAt', 'endedAt'],
+          label: before.taskTitle,
+        })
+        return { status: 200, body: after }
+      }
       const exists = await client.query(
         'SELECT estimated FROM time_entries WHERE id = $1',
         [req.params.id],
@@ -207,13 +257,28 @@ timeEntriesRouter.patch('/:id', async (req, res) => {
   const { error, data } = validate(noteChangeSchema, req.body)
   if (error) return res.status(400).json({ error })
   const outcome = await withTransaction(async (client) => {
+    const before = await entryBefore(client, req.params.id, 'FOR NO KEY UPDATE')
     const result = await client.query(
       `UPDATE time_entries SET note = $1
        WHERE id = $2 AND NOT estimated
        RETURNING ${COLUMNS}`,
       [data.note, req.params.id],
     )
-    if (result.rowCount > 0) return { status: 200, body: result.rows[0] }
+    if (result.rowCount > 0) {
+      const after = result.rows[0]
+      // A nota entra só pela contagem de caracteres (a higiene do recordEvent); uma por rajada de gravação automática
+      await recordEvent(client, {
+        action: 'sessao.nota_editada',
+        entity: 'sessao',
+        entityId: after.id,
+        executionId: after.taskExecutionId,
+        before,
+        after,
+        fields: ['note'],
+        label: before.taskTitle,
+      })
+      return { status: 200, body: after }
+    }
     const exists = await client.query(
       'SELECT 1 FROM time_entries WHERE id = $1',
       [req.params.id],
@@ -293,6 +358,7 @@ timeEntriesRouter.put('/:id/selections', async (req, res) => {
       'SELECT option_id AS "optionId" FROM time_entry_selections WHERE time_entry_id = $1',
       [req.params.id],
     )
+    const before = await entryBefore(client, req.params.id, '')
     await checkChoices(
       client,
       executionId,
@@ -325,6 +391,16 @@ timeEntriesRouter.put('/:id/selections', async (req, res) => {
       `SELECT ${COLUMNS} FROM time_entries WHERE id = $1`,
       [req.params.id],
     )
+    await recordEvent(client, {
+      action: 'sessao.selecoes_editadas',
+      entity: 'sessao',
+      entityId: req.params.id,
+      executionId,
+      before,
+      after: saved.rows[0],
+      fields: ['selections'],
+      label: before.taskTitle,
+    })
     await client.query('COMMIT')
     res.json(saved.rows[0])
   } catch (err) {
@@ -397,6 +473,7 @@ timeEntriesRouter.delete('/:id', async (req, res) => {
       await client.query('ROLLBACK')
       return res.status(409).json({ error: SOLE_ENTRY })
     }
+    const before = await entryBefore(client, req.params.id, '')
     // As escolhas próprias da sessão saem com ela (a tela avisa antes)
     await client.query(
       'DELETE FROM time_entry_selections WHERE time_entry_id = $1',
@@ -405,6 +482,15 @@ timeEntriesRouter.delete('/:id', async (req, res) => {
     await client.query('DELETE FROM time_entries WHERE id = $1', [
       req.params.id,
     ])
+    await recordEvent(client, {
+      action: 'sessao.excluida',
+      entity: 'sessao',
+      entityId: req.params.id,
+      executionId,
+      before,
+      fields: ['startedAt', 'endedAt', 'note', 'selections'],
+      label: before.taskTitle,
+    })
     const left = await client.query(
       `SELECT ${COLUMNS} FROM time_entries
        WHERE task_execution_id = $1 ORDER BY started_at, id`,
