@@ -16,7 +16,9 @@
 // Painel só muda a partir da seção (o "antes" é a mesma árvore com a seção escondida, sem stash);
 // --sem-tag-filtro, pro gatilho "Tags" do Histórico (a linha dele some e a faixa volta à altura de antes);
 // --sem-obra-filtro, pro gatilho "Obras" do Histórico (abaixo de 640 a faixa volta à altura de antes);
-// --sem-dias, pra seção "Dias por tag" do Painel (o Painel volta a ser o de antes da seção)
+// --sem-dias, pra seção "Dias por tag" do Painel (o Painel volta a ser o de antes da seção);
+// --escuro tira todos os prints no tema escuro (sem ela, no claro; a Comparar tags sai nos dois de qualquer jeito);
+// --linha-antiga devolve ao token --linha o valor de antes do 4b (#bcd0e3 / #383c45): o escuro tem que dar 0 pixels contra o "antes"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { APP, CHROME, OUT as here } from '../config.mjs'
@@ -46,6 +48,8 @@ const browser = await launch({
   ignoreDefaultArgs: ['--hide-scrollbars'],
 })
 const page = await browser.newPage()
+const SCHEME = process.argv.includes('--escuro') ? 'dark' : 'light'
+await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: SCHEME }])
 await page.evaluateOnNewDocument((t) => {
   const Real = Date
   class Frozen extends Real {
@@ -54,6 +58,13 @@ await page.evaluateOnNewDocument((t) => {
   }
   globalThis.Date = Frozen
 }, frozen)
+if (process.argv.includes('--linha-antiga')) {
+  await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style')
+    style.textContent = ':root { --linha: light-dark(#bcd0e3, #383c45) !important; }'
+    document.head.append(style)
+  }))
+}
 if (process.argv.includes('--sem-selecoes')) {
   await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
@@ -250,7 +261,7 @@ for (const [name, path] of pages) {
       await section.screenshot({ path: join(out, `${name}-secao.png`), captureBeyondViewport: true })
     }
   }
-  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: 'light' }])
+  await page.emulateMediaFeatures([{ name: 'prefers-color-scheme', value: SCHEME }])
 }
 // Sessões abertas nos 10 primeiros cartões do Histórico (a página inteira ficaria alta demais)
 for (const width of [320, 375, 768, 1280]) {
