@@ -63,7 +63,7 @@ const unitOf = { dia: 'day', semana: 'week', mes: 'month' }
 
 // Os nomes que o Postgres conhece: validar contra eles, não só pelo formato
 let zones = null
-async function knownZone(name) {
+export async function knownZone(name) {
   zones ??= new Set(
     (await pool.query('SELECT name FROM pg_timezone_names')).rows.map(
       (r) => r.name,

@@ -11,6 +11,7 @@ import {
   sessionCookie,
   validSession,
 } from './auth.js'
+import { activityRouter } from './routes/activity.js'
 import { dashboardRouter } from './routes/dashboard.js'
 import { executionsRouter } from './routes/executions.js'
 import { exercisesRouter } from './routes/exercises.js'
@@ -38,6 +39,7 @@ export const mounts = [
   ['/selection-options', selectionOptionsRouter],
   ['/works', worksRouter],
   ['/dashboard', dashboardRouter],
+  ['/atividade', activityRouter],
 ]
 
 const hasBody = (req) =>

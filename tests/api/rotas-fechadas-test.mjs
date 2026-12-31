@@ -18,7 +18,7 @@ const BACKEND = process.env.BACKEND_DIR ?? REAL
 const DIRECT = process.env.API_PROXY_TARGET ?? 'http://127.0.0.1:3333'
 // Pares método + caminho nos roteiros de dados: rota nova muda este número de
 // propósito (e confere que ela entrou fechada)
-const EXPECTED_ROUTES = 49 // +1 em 2026-12-12: GET /dashboard/tempo-por-selecao; +1 em 2026-12-15: GET /dashboard/dias-por-tag
+const EXPECTED_ROUTES = 50 // +1 em 2026-12-12: GET /dashboard/tempo-por-selecao; +1 em 2026-12-15: GET /dashboard/dias-por-tag; +1 em 2026-12-31: GET /atividade
 const PUBLIC = ['get /health', 'post /login', 'post /logout']
 const results = []
 const check = (name, ok, detail = '') => {

@@ -2,6 +2,59 @@
 // descrição vira contagem de caracteres e link vira domínio, em qualquer profundidade; lado grande vira contagens. A CHECK do
 // banco é a rede: o caminho normal nunca chega nela
 
+// As listas fechadas da 0018 (CHECKs activity_events_entity_valid e _action_valid); a bateria da rota confere contra o banco
+export const ENTITIES = [
+  'tarefa',
+  'tag',
+  'exercicio',
+  'medida',
+  'tipo_medida',
+  'selecao',
+  'opcao',
+  'obra',
+  'registro',
+  'sessao',
+]
+export const ACTIONS = [
+  ...['criada', 'editada', 'arquivada', 'reativada'].map((s) => `tarefa.${s}`),
+  ...['criada', 'editada', 'arquivada', 'reativada', 'apagada'].map(
+    (s) => `tag.${s}`,
+  ),
+  ...['criado', 'editado', 'arquivado', 'reativado', 'apagado'].map(
+    (s) => `exercicio.${s}`,
+  ),
+  ...['criada', 'editada', 'arquivada', 'reativada', 'apagada'].map(
+    (s) => `medida.${s}`,
+  ),
+  ...['criado', 'editado', 'arquivado', 'reativado', 'apagado'].map(
+    (s) => `tipo_medida.${s}`,
+  ),
+  ...['criada', 'editada', 'arquivada', 'reativada', 'apagada'].map(
+    (s) => `selecao.${s}`,
+  ),
+  ...['criada', 'editada', 'arquivada', 'reativada', 'apagada'].map(
+    (s) => `opcao.${s}`,
+  ),
+  ...['criada', 'editada', 'apagada'].map((s) => `obra.${s}`),
+  ...[
+    'criado',
+    'iniciado',
+    'finalizado',
+    'reaberto',
+    'editado',
+    'treino_salvo',
+  ].map((s) => `registro.${s}`),
+  ...[
+    'iniciada',
+    'pausada',
+    'reaberta',
+    'editada',
+    'nota_editada',
+    'selecoes_editadas',
+    'excluida',
+  ].map((s) => `sessao.${s}`),
+]
+
 export const SUMMARY_BYTES = 4096
 // Ações de gravação automática: uma por rajada (a 1ª gravação; as seguintes, dentro da janela, não gravam)
 export const WINDOWED = new Set([
