@@ -5,6 +5,7 @@
 // e lixo na URL, erro + Tentar de novo. Só lê: nada é gravado.
 import { API, APP, CHROME } from '../config.mjs'
 import { apiFetch, launch } from '../sessao.mjs'
+import { busiestYear } from '../periodos.mjs'
 
 const FUSO = 'America/Sao_Paulo'
 const results = []
@@ -124,7 +125,9 @@ try {
   }
 
   // ---- seção vazia
-  await page.goto(`${APP}/painel?periodo=ano&inicio=${new Date().getFullYear()}-01-01`, { waitUntil: 'networkidle0' })
+  // O ano mais cheio do seed, nunca o atual (de 1º/01 a meados de fevereiro o atual quase não tem tempo)
+  const year = busiestYear(await (await apiFetch(`${API}/time-entries`)).json(), FUSO)
+  await page.goto(`${APP}/painel?periodo=ano&inicio=${year}-01-01`, { waitUntil: 'networkidle0' })
   let r = await settle()
   check('seção "Comparar tags" abaixo de "Tempo", com a dica e sem pedido', !!r && r.text.includes('Escolha até 5 tags') && tagReqs.length === 0 &&
     await page.evaluate(() => { const t = document.querySelector('section[aria-label="Tempo"]'), c = document.querySelector('section[aria-label="Comparar tags"]'); return !!(t.compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) }), r?.text.slice(0, 120))

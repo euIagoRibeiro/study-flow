@@ -1,5 +1,5 @@
 // D4: layout do Painel em 6 estados (semana atual, mês, detalhe de Código
-// aberto numa semana passada, período vazio; D5b: dia de hoje, ano atual com
+// aberto numa semana passada, período vazio; D5b: dia de hoje, ano mais cheio com
 // 12 barras e a tabela mês a mês; D6: contexto com nome de 40 letras sem
 // espaço, com o detalhe aberto, na resposta de /tags trocada; D7c: "Comparar
 // tags" com 3 escolhidas, aviso de aninhada e a busca aberta, e com 5, uma de
@@ -10,6 +10,7 @@
 // estourar, fonte dos gráficos ≥ 9px e folga do anel de foco.
 import { API, APP, CHROME, out } from '../config.mjs'
 import { apiFetch, launch } from '../sessao.mjs'
+import { busiestYear } from '../periodos.mjs'
 
 let ok = 0, bad = 0
 const check = (cond, msg) => { cond ? ok++ : bad++; if (!cond) console.log('FALHOU', msg) }
@@ -19,7 +20,8 @@ const codigo = tags.find((t) => t.name === 'Código' && t.level === 1).id
 const byId = new Map(tags.map((t) => [t.id, t]))
 const pathOf = (t) => (t.parentId ? `${pathOf(byId.get(t.parentId))} › ${t.name}` : t.name)
 const idOf = (p) => tags.find((t) => pathOf(t) === p).id
-const ano = `periodo=ano&inicio=${new Date().getFullYear()}-01-01`
+// O ano mais cheio do seed, nunca o atual (de 1º/01 a meados de fevereiro o atual quase não tem tempo)
+const ano = `periodo=ano&inicio=${busiestYear(await (await apiFetch(`${API}/time-entries`)).json())}-01-01`
 const three = ['Vestibular › Matemática › Álgebra', 'Matemática › Álgebra', 'Vestibular'].map(idOf)
 const five = [codigo, idOf('Código › Empresa › equipamentos-medicos'), ...three.slice(0, 2), idOf('Idiomas')]
 const ymd = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
@@ -30,7 +32,7 @@ const states = {
   detalhe: `/painel?periodo=semana&inicio=${ymd(monday)}&contexto=${codigo}`,
   vazio: '/painel?periodo=semana&inicio=2025-01-06',
   dia: '/painel?periodo=dia&inicio=' + ymd(new Date()),
-  ano: `/painel?periodo=ano&inicio=${new Date().getFullYear()}-01-01`,
+  ano: `/painel?${ano}`,
   longo: `/painel?periodo=semana&inicio=${ymd(monday)}&contexto=${codigo}&tags=${five.join(',')}`,
   tags: `/painel?${ano}&tags=${three.join(',')}`,
 }

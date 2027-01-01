@@ -23,6 +23,7 @@
 // Uso: node --env-file=backend/.env tests/layout/chips-alvo.mjs
 import { API, APP, CHROME } from '../config.mjs'
 import { apiFetch, launch } from '../sessao.mjs'
+import { busiestYear } from '../periodos.mjs'
 
 let ok = 0
 let bad = 0
@@ -162,9 +163,7 @@ async function smallCounts() {
   const withEntries = new Set(entries.map((t) => t.taskExecutionId))
   const host = (url) => { try { const u = new URL(url); return /^https?:$/.test(u.protocol) && u.hostname.includes('.') } catch { return false } }
   // O ano com mais sessões, no fuso do aparelho (o mesmo do Chrome de teste); empate: o mais recente
-  const perYear = new Map()
-  for (const t of entries) { const y = new Date(t.startedAt).getFullYear(); perYear.set(y, (perYear.get(y) ?? 0) + 1) }
-  const year = [...perYear].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0]?.[0] ?? new Date().getFullYear()
+  const year = busiestYear(entries)
   return {
     painelAno: `/painel?periodo=ano&inicio=${year}-01-01`,
     sessions: executions.filter((e) => withEntries.has(e.id)).length,

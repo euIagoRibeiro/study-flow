@@ -40,7 +40,7 @@ const groups = {
     'descricao-quebra.mjs', 'sessao-excluir.mjs', 'notas-historico.mjs', 'notas-editar.mjs', 'sessao-selecoes-lapis.mjs', 'sessao-selecoes-cronometro.mjs', 'sessao-excluir-nota.mjs', 'nota-cronometro.mjs', 'medidas-painel.mjs', 'medidas-linhas.mjs', 'cronometro-trava.mjs', 'registrar-trava.mjs', 'historico-filtros.mjs', 'historico-tags.mjs', 'historico-obras.mjs', 'historico-dia.mjs', 'historico-calendario.mjs', 'tempo-selecao.mjs', 'dias-tag.mjs', 'atividade.mjs',
   ],
   // Funções puras do frontend (módulos sem imports): sem banco, API, seed nem navegador
-  unidade: ['medidas-texto.mjs', 'timer-erros.mjs', 'manual-campos.mjs', 'calendario.mjs', 'sessoes-nota.mjs', 'historico-filtros-memoria.mjs', 'historico-vazio.mjs', 'historico-tags.mjs', 'historico-obras.mjs', 'falhas-classificacao.mjs', 'dias-tag.mjs', 'sessao-selecoes.mjs', 'sessao-selecoes-cronometro.mjs', 'tempo-selecao.mjs', 'atividade-texto.mjs'],
+  unidade: ['medidas-texto.mjs', 'timer-erros.mjs', 'manual-campos.mjs', 'calendario.mjs', 'sessoes-nota.mjs', 'historico-filtros-memoria.mjs', 'historico-vazio.mjs', 'historico-tags.mjs', 'historico-obras.mjs', 'falhas-classificacao.mjs', 'dias-tag.mjs', 'sessao-selecoes.mjs', 'sessao-selecoes-cronometro.mjs', 'tempo-selecao.mjs', 'atividade-texto.mjs', 'periodos.mjs'],
   layout: [
     'overflow.mjs', 'p4b-layout.mjs', 'a1d-layout.mjs', 'm4-layout.mjs',
     'm5-layout.mjs', 'a3d-layout.mjs', 'a3e-layout.mjs', 'a3f-layout.mjs', 'topo.mjs',
