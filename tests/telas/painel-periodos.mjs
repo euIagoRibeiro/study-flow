@@ -23,6 +23,7 @@ const addDays = (ymd, n) => ymdOf(new Date(local(ymd).getTime() + n * 86400e3 + 
 const mondayOf = (ymd) => addDays(ymd, -((new Date(local(ymd).getTime() + 12 * 3600e3).getUTCDay() + 6) % 7))
 const todayYmd = ymdOf(new Date())
 const year = Number(todayYmd.slice(0, 4))
+const EMPTY_YEAR = 2020 // antes de qualquer dado do seed e das baterias (a pré-condição confere pela API)
 const api = async (route, start, end, extra = {}) =>
   (await apiFetch(`${API}/dashboard/${route}?${new URLSearchParams({ de: local(start).toISOString(), ate: local(end).toISOString(), fuso: FUSO, ...extra })}`)).json()
 const dayLabel = (ymd, withYear) => new Date(`${ymd}T12:00:00-03:00`).toLocaleDateString('pt-BR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: FUSO, ...(withYear ? { year: 'numeric' } : {}) })
@@ -154,7 +155,16 @@ try {
   await prevPeriod()
   s = await settle()
   check('Ano anterior: URL e rótulo', s.url === `/painel?periodo=ano&inicio=${year - 1}-01-01` && s.period === String(year - 1), `${s.url} ${s.period}`)
-  check('Ano sem tempo (o seed não tem ano passado): "Nenhum tempo dedicado neste ano."', s.text.includes('Nenhum tempo dedicado neste ano.'), s.text.slice(0, 120))
+  // O conteúdo pela API daquele ano: o seed alcança o ano anterior de 1º/01 até ~28/03, e depois não
+  const anteriorApi = await api('tempo-por-contexto', `${year - 1}-01-01`, `${year}-01-01`)
+  if (anteriorApi.totalSeconds > 0) matches('Ano anterior', s, anteriorApi)
+  else check('Ano anterior sem tempo pela API: "Nenhum tempo dedicado neste ano."', s.text.includes('Nenhum tempo dedicado neste ano.'), s.text.slice(0, 120))
+  // Ano vazio num ano fixo sem seed, com a pré-condição de que a API diz 0 nele
+  const vazioApi = await api('tempo-por-contexto', `${EMPTY_YEAR}-01-01`, `${EMPTY_YEAR + 1}-01-01`)
+  check(`pré-condição: a API diz 0 em ${EMPTY_YEAR}`, vazioApi.totalSeconds === 0 && vazioApi.items.length === 0, JSON.stringify(vazioApi).slice(0, 160))
+  await page.goto(`${APP}/painel?periodo=ano&inicio=${EMPTY_YEAR}-01-01`, { waitUntil: 'networkidle0' })
+  s = await settle()
+  check(`Ano sem tempo (${EMPTY_YEAR}): "Nenhum tempo dedicado neste ano."`, s.text.includes('Nenhum tempo dedicado neste ano.'), s.text.slice(0, 120))
 
   // ---- início no meio do período cai no começo; troca de tipo
   requests.length = 0
