@@ -252,11 +252,13 @@ try {
   // ---------- Controles pequenos (F3): área de toque de 44 px sem mudar o desenho
   const expected = await smallCounts()
   await page.setRequestInterception(true)
+  // Cache desligado: período já fechado tem resposta fixa, e na revisita o Chrome revalidaria e receberia 304 (sem corpo para contar)
+  await page.setCacheEnabled(false)
   // Só a falha das medidas do Painel é injetada (para o "Tentar de novo"); escrita nenhuma sai
-  // Respostas do tempo-por-contexto que a página recebe (só nas telas com contexts: true)
+  // TODA resposta do tempo-por-contexto que a página recebe, com o status (só nas telas com contexts: true)
   let contextBodies = []
   page.on('response', (res) => {
-    if (new URL(res.url()).pathname === '/api/dashboard/tempo-por-contexto' && res.ok()) contextBodies.push(res.json().catch(() => null))
+    if (new URL(res.url()).pathname === '/api/dashboard/tempo-por-contexto') contextBodies.push(res.json().then((body) => ({ status: res.status(), body }), () => ({ status: res.status(), body: null })))
   })
   page.on('request', (req) => {
     if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method())) return req.abort()
@@ -271,9 +273,10 @@ try {
       contextBodies = []
       await page.goto(`${APP}${expected[s.path] ?? s.path}`, { waitUntil: 'networkidle0' })
       if (s.contexts) {
-        const bodies = await Promise.all(contextBodies)
+        const got = await Promise.all(contextBodies)
+        const bodies = got.map((r) => (r.status === 200 ? r.body : null))
         const ids = new Set(bodies.flatMap((b) => (b?.items ?? []).map((item) => item.tagId)).filter(Boolean))
-        check(bodies.length >= 2 && bodies.every(Boolean), `${s.screen} ${width}: respostas do tempo-por-contexto lidas: ${bodies.filter(Boolean).length} (esperado pelo menos 2, o período e o anterior)`)
+        check(got.length >= 2 && bodies.every(Boolean), `${s.screen} ${width}: respostas do tempo-por-contexto: ${got.length}, status ${got.map((r) => r.status).join(',') || 'nenhum'}, lidas ${bodies.filter(Boolean).length} (esperado pelo menos 2, o período e o anterior, todas 200 e legíveis)`)
         check(ids.size >= 3, `${s.screen} ${width}: contextos pela API no período ${expected[s.path]}: ${ids.size} (esperado pelo menos 3: sem eles a checagem fica rasa)`)
         expected.contexts = ids.size
       }
