@@ -11,6 +11,7 @@ import * as timeEntriesApi from './api/timeEntries'
 import * as worksApi from './api/works'
 import ExecutePage from './pages/ExecutePage'
 import HistoricoPage from './pages/HistoricoPage'
+import AtividadePage from './pages/AtividadePage'
 import Layout from './pages/Layout'
 import PainelPage from './pages/PainelPage'
 import TagsPage from './pages/TagsPage'
@@ -845,6 +846,19 @@ function App(props: { onLogout: () => Promise<void> }) {
               onSaveTimeEntryNote={saveTimeEntryNote}
               onSaveTimeEntrySelections={saveTimeEntrySelections}
               onDeleteTimeEntry={deleteTimeEntry}
+            />
+          }
+        />
+        <Route
+          path="/atividade"
+          element={
+            <AtividadePage
+              tasks={tasks}
+              tags={tags}
+              works={works}
+              measures={measures}
+              selections={selections}
+              exercises={exercises}
             />
           }
         />

@@ -214,3 +214,16 @@ export function ChartIcon() {
     </svg>
   )
 }
+
+// Atividade: linha do tempo com três pontos
+export function TimelineIcon() {
+  return (
+    <svg {...commonProps}>
+      <path d="M7 4v16" />
+      <circle cx="7" cy="6.5" r="1.6" fill="currentColor" />
+      <circle cx="7" cy="12" r="1.6" fill="currentColor" />
+      <circle cx="7" cy="17.5" r="1.6" fill="currentColor" />
+      <path d="M11 6.5h8M11 12h6M11 17.5h8" />
+    </svg>
+  )
+}

@@ -6,6 +6,7 @@ import {
   HistoryIcon,
   ListIcon,
   TagIcon,
+  TimelineIcon,
   TimerIcon,
 } from '../components/icons'
 import { focusRing, inlineButtonClass, secondaryButtonClass } from '../styles'
@@ -69,6 +70,22 @@ function Layout(props: {
               StudyFlow
             </Link>
           </h1>
+          {/* Consulta, não uso diário: no topo, como as Tags */}
+          <NavLink
+            to="/atividade"
+            aria-label="Atividade"
+            title="Atividade"
+            data-nav-atividade
+            className={({ isActive }) =>
+              `flex h-11 w-11 shrink-0 items-center justify-center rounded-controle ${focusRing} ${
+                isActive
+                  ? 'bg-tinta/[0.09] text-tinta'
+                  : 'text-tinta-suave hover:bg-tinta/[0.07] hover:text-tinta sm:text-tinta'
+              }`
+            }
+          >
+            <TimelineIcon />
+          </NavLink>
           {/* Configuração, não uso diário: fica no topo, fora da barra de baixo */}
           <NavLink
             to="/tags"

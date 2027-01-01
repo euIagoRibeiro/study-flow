@@ -18,6 +18,7 @@
 // --sem-obra-filtro, pro gatilho "Obras" do Histórico (abaixo de 640 a faixa volta à altura de antes);
 // --sem-dias, pra seção "Dias por tag" do Painel (o Painel volta a ser o de antes da seção);
 // --escuro tira todos os prints no tema escuro (sem ela, no claro; a Comparar tags sai nos dois de qualquer jeito);
+// --sem-atividade esconde o botão da Atividade no topo, sem tirar o lugar dele (o resto tem que dar 0 pixels contra o "antes");
 // --linha-antiga devolve ao token --linha o valor de antes do 4b (#bcd0e3 / #383c45): o escuro tem que dar 0 pixels contra o "antes"
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -42,6 +43,7 @@ const pages = [
   ['timer-pausado', '/executar?tarefa=5eed0000-0000-4000-8000-000000000004'],
   ['executar-exfis', '/executar?tarefa=5eed0000-0000-4000-8000-000000000006'],
   ['painel', '/painel'],
+  ['atividade', '/atividade'],
 ]
 const browser = await launch({
   executablePath: CHROME,
@@ -85,6 +87,14 @@ if (process.argv.includes('--sem-obra-filtro')) {
   await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
     const style = document.createElement('style')
     style.textContent = '[data-work-filter] { display: none !important; }'
+    document.head.append(style)
+  }))
+}
+// Com --sem-atividade, esconde o botão "Atividade" do topo sem tirar o lugar dele (Tags e tema ficam onde estavam)
+if (process.argv.includes('--sem-atividade')) {
+  await page.evaluateOnNewDocument(() => addEventListener('DOMContentLoaded', () => {
+    const style = document.createElement('style')
+    style.textContent = '[data-nav-atividade] { visibility: hidden !important; }'
     document.head.append(style)
   }))
 }
