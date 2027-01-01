@@ -6,13 +6,14 @@
 // lugar errado). Semana passada com o detalhe de Código; a resposta de tempo
 // por contexto ganha contextos reais a mais (nada no banco), pra fatia cinza
 // de "outros" existir em qualquer semana, e o esperado sai da API, não do
-// calendário. D7c: "Comparar tags" com 5 escolhidas (as 5
+// calendário. D7c: "Comparar tags" com 5 escolhidas, no ano mais cheio do seed (as 5
 // cores): barras contra o fundo, bolinha do chip contra o fundo DO CHIP,
 // texto do chip, bolinhas da tabela. Barras e chips são HTML: print da
 // janela + coordenadas da tela (o print por elemento da seção saiu cortado).
 import pngjs from 'pngjs'
 import { API, APP, CHROME } from '../config.mjs'
 import { apiFetch, launch } from '../sessao.mjs'
+import { busiestYear } from '../periodos.mjs'
 const { PNG } = pngjs
 
 let ok = 0, bad = 0
@@ -29,6 +30,8 @@ const byId = new Map(tags.map((t) => [t.id, t]))
 const pathOf = (t) => (t.parentId ? `${pathOf(byId.get(t.parentId))} › ${t.name}` : t.name)
 const idOf = (path) => tags.find((t) => pathOf(t) === path).id
 const five = ['Vestibular › Matemática › Álgebra', 'Matemática › Álgebra', 'Vestibular', 'Código › Empresa › equipamentos-medicos', 'Idiomas'].map(idOf)
+// O ano mais cheio do seed, nunca o atual (de 1º/01 a meados de fevereiro o atual quase não tem tempo e as barras ficam curtas)
+const year = busiestYear(await (await apiFetch(`${API}/time-entries`)).json(), 'America/Sao_Paulo')
 const monday = new Date(); monday.setDate(monday.getDate() - ((monday.getDay() + 6) % 7) - 7)
 const ymdOf = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
 const ymd = ymdOf(monday)
@@ -172,7 +175,7 @@ try {
     console.log(`${theme}: ${slicesMeasured} fatias, ${barsMeasured} barras, ${textsMeasured} textos, ${dotsMeasured} bolinhas medidos; menor contraste: ${Object.entries(lowest).map(([k, v]) => `${k} ${v.toFixed(2)}`).join(', ')}`)
 
     // ---- Comparar tags (D7c): as 5 cores
-    await page.goto(`${APP}/painel?periodo=ano&inicio=${new Date().getFullYear()}-01-01&tags=${five.join(',')}`, { waitUntil: 'networkidle0' })
+    await page.goto(`${APP}/painel?periodo=ano&inicio=${year}-01-01&tags=${five.join(',')}`, { waitUntil: 'networkidle0' })
     await new Promise((r) => setTimeout(r, 400))
     const low = { barra: Infinity, chip: Infinity, textoChip: Infinity, bolinhaTabela: Infinity }
     let measured = { barras: 0, chips: 0, textos: 0, tabela: 0 }
