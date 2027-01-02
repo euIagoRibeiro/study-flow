@@ -3,7 +3,7 @@
 // Confere: botão do topo (nome, título, antes do de Tags no DOM e no Tab, destino, marcado, nenhuma aba marcada); textos do topo;
 // o 1º pedido (fuso, limite, sem filtro); cabeçalho por dia igual ao do Histórico; cartão por pedido com a hora; "Carregar mais"
 // com `antes` acrescentando, sem cabeçalho de dia repetido; "Isso é tudo."; filtros Tipo e Ação na URL (replace) e no pedido, Tipo
-// limpando a Ação, URL inválida ignorada; os três vazios; falha e "Tentar de novo"; falha do "Carregar mais" mantendo a lista;
+// limpando a Ação, URL inválida ignorada; acesso (0019) sem linha de nome, o tipo "Acessos" e o vazio dele; os vazios; falha e "Tentar de novo"; falha do "Carregar mais" mantendo a lista;
 // "Carregando…"; nomes pelo catálogo de hoje e "(removido)"; cascata; nenhum id nem link no texto; e, no fim, com a API REAL, os
 // cartões iguais aos pedidos da 1ª página da rota. Uso: node --env-file=backend/.env tests/telas/atividade.mjs
 import { API, APP, CHROME } from '../config.mjs'
@@ -23,6 +23,7 @@ const [tasks, tags] = await Promise.all(['tasks', 'tags'].map(async (p) => (awai
 const task = tasks[0]
 const root = tags.find((t) => t.level === 1)
 const gone = '00000000-0000-4000-8000-000000000999'
+const NIL = '00000000-0000-0000-0000-000000000000'
 
 // Linha do tempo inventada: 3 dias (hoje, ontem, 5 dias atrás), pedidos de 1 evento (e um com cascata), ids decrescentes
 const now = new Date()
@@ -42,6 +43,11 @@ const ALL = [
   mk(0, 8, 0, [{ action: 'registro.editado', entity: 'registro', executionId: gone, before: { taskId: gone, workId: gone }, after: { taskId: task.id, workId: null, label: 'ZA Estudo', linkUrl: 'https://www.exemplo.com/um/caminho?is=x' } }]),
   ...Array.from({ length: 40 }, (_, i) => mk(1, 20, 59 - i, [{ action: 'obra.criada', entity: 'obra', after: { title: `ZA Obra ${i}`, status: 'em_andamento', defaultTagId: root.id } }])),
   ...Array.from({ length: 30 }, (_, i) => mk(5, 18, 59 - i, [{ action: 'sessao.pausada', entity: 'sessao', executionId: gone, before: { endedAt: null }, after: { endedAt: onDay(5, 18, 59 - i).toISOString(), label: `ZA Sessão ${i}` } }])),
+  // Acesso (0019): senhas erradas agregadas e a entrada no mesmo pedido, sem entidade (o UUID nulo)
+  mk(5, 17, 0, [
+    { action: 'acesso.recusado', entity: 'acesso', entityId: NIL, after: { attempts: 3, firstAt: onDay(5, 16, 51).toISOString(), lastAt: onDay(5, 16, 58).toISOString(), windowMinutes: 10 } },
+    { action: 'acesso.aberto', entity: 'acesso', entityId: NIL, after: { expiresAt: onDay(-25, 17, 0).toISOString() } },
+  ]),
 ]
 const PAGE = 50
 function serve(url) {
@@ -169,6 +175,12 @@ try {
   check('a página nova se acrescenta', r.cards === ALL.length, `${r.cards}`)
   same('o dia que continua não repete o cabeçalho', r.days, [label(0), label(1), label(5)])
   check('fim: "Isso é tudo." e sem botão', r.text.includes('Isso é tudo.') && !r.buttons.includes('Carregar mais'))
+  const access = await page.evaluate(() => {
+    const card = [...document.querySelectorAll('[data-activity-group]')].find((c) => c.querySelector('p.font-semibold')?.textContent.trim() === 'Senha errada')
+    return card ? { titles: [...card.querySelectorAll('p.font-semibold')].map((x) => x.textContent.trim()), names: card.querySelectorAll('p.text-sm').length } : null
+  })
+  check('acesso: um cartão com "Senha errada" e "Entrada no app", sem linha de nome', access?.names === 0 && JSON.stringify(access.titles) === JSON.stringify(['Senha errada', 'Entrada no app']), JSON.stringify(access))
+  check('nenhum "(sem nome)" e nenhum id cru com o acesso na página', !r.text.includes('(sem nome)') && !UUID.test(r.text))
 
   // 4. Filtros
   const hist = r.history
@@ -184,6 +196,10 @@ try {
   r = await waitCards(40)
   check('trocar o Tipo limpa a Ação', r.path === '/atividade?tipo=obra' && !last().searchParams.has('acao'), `${r.path} ${last().search}`)
   same('as ações passam a ser as de Obra', r.selects.find((s) => s.label === 'Ação')?.options, ['', 'obra.criada', 'obra.editada', 'obra.apagada'])
+  await choose('Tipo', 'acesso')
+  r = await waitCards(1)
+  check('Tipo "Acessos" na URL e no pedido', r.path === '/atividade?tipo=acesso' && last().searchParams.get('entidade') === 'acesso', `${r.path} ${last().search}`)
+  same('a Ação de Acessos: as 3 ações', r.selects.find((s) => s.label === 'Ação')?.options, ['', 'acesso.aberto', 'acesso.encerrado', 'acesso.recusado'])
   await choose('Tipo', '')
   r = await waitCards(first.groups.length)
   check('"Todos" tira o filtro e a Ação some', r.path === '/atividade' && r.selects.length === 1 && !last().searchParams.has('entidade'), `${r.path} ${r.selects.length}`)
@@ -199,6 +215,7 @@ try {
   const empty = async (path) => { await page.goto(`${APP}${path}`, { waitUntil: 'networkidle0' }); await pause(150); return (await read()).text }
   check('vazio sem filtro', (await empty('/atividade')).includes('Nada registrado ainda.'))
   check('vazio com tipo', (await empty('/atividade?tipo=tag')).includes('Nenhuma alteração em Tags.'))
+  check('vazio de Acessos', (await empty('/atividade?tipo=acesso')).includes('Nenhum acesso registrado.'))
   check('vazio com ação', (await empty('/atividade?tipo=tag&acao=tag.arquivada')).includes('Nenhum evento «Tag arquivada».'))
   check('vazio: sem "Carregar mais" nem "Isso é tudo."', !(await read()).text.includes('Isso é tudo.') && !(await read()).buttons.includes('Carregar mais'))
 

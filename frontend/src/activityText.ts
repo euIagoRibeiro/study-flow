@@ -39,6 +39,7 @@ export const ENTITIES = [
   'obra',
   'registro',
   'sessao',
+  'acesso',
 ]
 const ENTITY_NAME: Record<string, string> = {
   tarefa: 'Tarefa',
@@ -51,6 +52,7 @@ const ENTITY_NAME: Record<string, string> = {
   obra: 'Obra',
   registro: 'Registro',
   sessao: 'Sessão',
+  acesso: 'Acesso',
 }
 export const ENTITY_FILTER_LABEL: Record<string, string> = {
   tarefa: 'Tarefas',
@@ -63,6 +65,7 @@ export const ENTITY_FILTER_LABEL: Record<string, string> = {
   obra: 'Obras',
   registro: 'Registros',
   sessao: 'Sessões',
+  acesso: 'Acessos',
 }
 
 const FEMININE_5 = ['criada', 'editada', 'arquivada', 'reativada', 'apagada']
@@ -97,6 +100,9 @@ export const ACTION_TITLES: Record<string, string> = {
   'sessao.nota_editada': 'Nota da sessão editada',
   'sessao.selecoes_editadas': 'Seleções da sessão editadas',
   'sessao.excluida': 'Sessão excluída',
+  'acesso.aberto': 'Entrada no app',
+  'acesso.encerrado': 'Saída do app',
+  'acesso.recusado': 'Senha errada',
 }
 
 const own = (map: Record<string, string>, key: string) =>
@@ -112,8 +118,10 @@ export function eventTitle(event: ActivityEvent): string {
 const text = (v: unknown) =>
   typeof v === 'string' && v.trim() !== '' ? v : null
 
-// O nome como estava na hora do evento: o rótulo gravado ou, ao criar e apagar, o nome do próprio lado
-export function eventName(event: ActivityEvent): string {
+// O nome como estava na hora do evento: o rótulo gravado ou, ao criar e apagar, o nome do próprio lado. Acesso não tem
+// entidade nem nome: null (a tela não mostra a linha)
+export function eventName(event: ActivityEvent): string | null {
+  if (event.entity === 'acesso') return null
   const side = event.after ?? event.before ?? {}
   return text(side.label) ?? text(side.name) ?? text(side.title) ?? '(sem nome)'
 }
@@ -541,6 +549,7 @@ export function emptyText(filters: {
   action: string | null
 }) {
   if (filters.action) return `Nenhum evento «${ACTION_TITLES[filters.action]}».`
+  if (filters.entity === 'acesso') return 'Nenhum acesso registrado.'
   if (filters.entity)
     return `Nenhuma alteração em ${ENTITY_FILTER_LABEL[filters.entity]}.`
   return 'Nada registrado ainda.'

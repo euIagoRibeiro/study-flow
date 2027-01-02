@@ -2,7 +2,7 @@
 // descrição vira contagem de caracteres e link vira domínio, em qualquer profundidade; lado grande vira contagens. A CHECK do
 // banco é a rede: o caminho normal nunca chega nela
 
-// As listas fechadas da 0018 (CHECKs activity_events_entity_valid e _action_valid); a bateria da rota confere contra o banco
+// As listas fechadas da 0018 e da 0019 (CHECKs activity_events_entity_valid e _action_valid); a bateria da rota confere contra o banco
 export const ENTITIES = [
   'tarefa',
   'tag',
@@ -14,7 +14,10 @@ export const ENTITIES = [
   'obra',
   'registro',
   'sessao',
+  'acesso',
 ]
+// O evento sem entidade (acesso) usa o UUID nulo: a CHECK activity_events_access_id o reserva para ele
+export const NO_ENTITY_ID = '00000000-0000-0000-0000-000000000000'
 export const ACTIONS = [
   ...['criada', 'editada', 'arquivada', 'reativada'].map((s) => `tarefa.${s}`),
   ...['criada', 'editada', 'arquivada', 'reativada', 'apagada'].map(
@@ -53,6 +56,7 @@ export const ACTIONS = [
     'selecoes_editadas',
     'excluida',
   ].map((s) => `sessao.${s}`),
+  ...['aberto', 'encerrado', 'recusado'].map((s) => `acesso.${s}`),
 ]
 
 export const SUMMARY_BYTES = 4096

@@ -2,7 +2,8 @@
 -- trigger, RLS), como a API e o backup enxergam a tabela e a sequência (a primeira do schema), a hora e o tx forçados pelo banco, o
 -- agrupamento de um pedido pelo par (tx, occurred_at), e cada CHECK recusando o seu caso e aceitando o vizinho certo. Roda como o
 -- dono (superusuário aqui) e troca de papel com SET LOCAL ROLE dentro de cada caso. Transação desfeita (o run.mjs): nada sobra.
--- Antes da migration, falha (a tabela não existe): é o controle.
+-- Antes da migration, falha (a tabela não existe): é o controle. 0019: a entidade acesso (login, saída, senha errada), com o UUID
+-- nulo como id (e só ela pode usá-lo); antes da 0019, os casos AC e K3/K4/K11 falham.
 SET client_min_messages = warning;
 CREATE TEMP TABLE resultado (caso text, ok boolean, detalhe text) ON COMMIT DROP;
 
@@ -49,14 +50,20 @@ FROM information_schema.columns WHERE table_schema = 'public' AND table_name = '
 INSERT INTO resultado
 SELECT 'K3. constraints pelo nome (validadas)',
   string_agg(conname || ':' || contype::text || ':' || convalidated::int::text, ',' ORDER BY conname COLLATE "C") =
-  'activity_events_action_entity:c:1,activity_events_action_valid:c:1,activity_events_after_object:c:1,activity_events_before_object:c:1,activity_events_entity_valid:c:1,activity_events_execution:c:1,activity_events_no_text:c:1,activity_events_pkey:p:1,activity_events_sides:c:1,activity_events_size:c:1,activity_events_undo_of:f:1,activity_events_undo_order:c:1',
+  'activity_events_access_id:c:1,activity_events_action_entity:c:1,activity_events_action_valid:c:1,activity_events_after_object:c:1,activity_events_before_object:c:1,activity_events_entity_valid:c:1,activity_events_execution:c:1,activity_events_no_text:c:1,activity_events_pkey:p:1,activity_events_sides:c:1,activity_events_size:c:1,activity_events_undo_of:f:1,activity_events_undo_order:c:1',
   string_agg(conname || ':' || contype::text || ':' || convalidated::int::text, ',' ORDER BY conname COLLATE "C")
 FROM pg_constraint WHERE conrelid = to_regclass('public.activity_events');
 
 INSERT INTO resultado
-SELECT 'K4. a lista fechada tem as 50 ações', array_length(acoes, 1) = 50, array_length(acoes, 1) || ' ações'
+SELECT 'K4. a lista fechada tem as 53 ações', array_length(acoes, 1) = 53, array_length(acoes, 1) || ' ações'
 FROM (SELECT (SELECT array_agg(m[1]) FROM regexp_matches(pg_get_constraintdef(oid), '''([a-z_]+\.[a-z_]+)''', 'g') AS m) AS acoes
       FROM pg_constraint WHERE conname = 'activity_events_action_valid') a;
+
+INSERT INTO resultado
+SELECT 'K11. a lista fechada de entidades (as 11, com acesso)',
+  ents = 'acesso,exercicio,medida,obra,opcao,registro,selecao,sessao,tag,tarefa,tipo_medida', ents
+FROM (SELECT (SELECT string_agg(m[1], ',' ORDER BY m[1] COLLATE "C") FROM regexp_matches(pg_get_constraintdef(oid), '''([a-z_]+)''', 'g') AS m) AS ents
+      FROM pg_constraint WHERE conname = 'activity_events_entity_valid') e;
 
 INSERT INTO resultado
 SELECT 'K5. índices e as definições',
@@ -206,6 +213,30 @@ SELECT pg_temp.espera('C12. só o antes passa (apagada)', current_setting('teste
   pg_temp.evento(action => 'tag.apagada', entity => 'tag', before => $j$'{"name": "x"}'$j$, after => 'NULL'), '^ok 1$');
 SELECT pg_temp.espera('C13. antes que não é objeto', current_setting('teste.dono'), pg_temp.evento(before => $j$'[]'$j$), 'activity_events_before_object');
 SELECT pg_temp.espera('C14. depois que não é objeto', current_setting('teste.dono'), pg_temp.evento(after => $j$'"x"'$j$), 'activity_events_after_object');
+
+-- Acesso (0019): o evento sem entidade usa o UUID nulo, e só ele; a API grava os três
+SELECT pg_temp.espera('AC1. api insere acesso.aberto com o UUID nulo', 'studyflow_api',
+  pg_temp.evento(action => 'acesso.aberto', entity => 'acesso', entity_id => $q$'00000000-0000-0000-0000-000000000000'$q$,
+    after => $j$'{"expiresAt": "2027-01-31T12:00:00.000Z"}'$j$), '^ok 1$');
+SELECT pg_temp.espera('AC2. api insere acesso.encerrado com o UUID nulo', 'studyflow_api',
+  pg_temp.evento(action => 'acesso.encerrado', entity => 'acesso', entity_id => $q$'00000000-0000-0000-0000-000000000000'$q$,
+    after => $j$'{"expiresAt": "2027-01-31T12:00:00.000Z"}'$j$), '^ok 1$');
+SELECT pg_temp.espera('AC3. api insere acesso.recusado com o UUID nulo', 'studyflow_api',
+  pg_temp.evento(action => 'acesso.recusado', entity => 'acesso', entity_id => $q$'00000000-0000-0000-0000-000000000000'$q$,
+    after => $j$'{"attempts": 3, "firstAt": "2027-01-01T10:00:00.000Z", "lastAt": "2027-01-01T10:04:00.000Z", "windowMinutes": 10}'$j$), '^ok 1$');
+SELECT pg_temp.espera('AC4. acesso com outro id', current_setting('teste.dono'),
+  pg_temp.evento(action => 'acesso.aberto', entity => 'acesso'), 'activity_events_access_id');
+SELECT pg_temp.espera('AC5. tarefa com o UUID nulo', current_setting('teste.dono'),
+  pg_temp.evento(entity_id => $q$'00000000-0000-0000-0000-000000000000'$q$), 'activity_events_access_id');
+SELECT pg_temp.espera('AC6. acesso com execution_id', current_setting('teste.dono'),
+  pg_temp.evento(action => 'acesso.aberto', entity => 'acesso', entity_id => $q$'00000000-0000-0000-0000-000000000000'$q$,
+    execution_id => 'gen_random_uuid()'), 'activity_events_execution');
+SELECT pg_temp.espera('AC7. acesso com ação fora da lista', current_setting('teste.dono'),
+  pg_temp.evento(action => 'acesso.voou', entity => 'acesso', entity_id => $q$'00000000-0000-0000-0000-000000000000'$q$), 'activity_events_action_valid');
+SELECT pg_temp.espera('AC8. acesso com ação de tarefa', current_setting('teste.dono'),
+  pg_temp.evento(action => 'tarefa.criada', entity => 'acesso', entity_id => $q$'00000000-0000-0000-0000-000000000000'$q$), 'activity_events_action_entity');
+SELECT pg_temp.espera('AC9. ação de acesso em outra entidade', current_setting('teste.dono'),
+  pg_temp.evento(action => 'acesso.aberto', entity => 'tarefa'), 'activity_events_action_entity');
 
 -- Texto de nota ou descrição em QUALQUER profundidade (objeto, lista, lista de listas), nos dois lados
 SELECT pg_temp.espera('X1. chave note no 1º nível', current_setting('teste.dono'), pg_temp.evento(after => $j$'{"note": "x"}'$j$), 'activity_events_no_text');

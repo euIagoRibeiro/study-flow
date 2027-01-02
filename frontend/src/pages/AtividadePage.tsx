@@ -195,6 +195,7 @@ function AtividadePage(props: ActivityCatalog) {
                   <ul className="flex flex-col gap-3">
                     {group.events.map((event, index) => {
                       const cascade = cascadeNote(event, group)
+                      const name = eventName(event)
                       return (
                         <li
                           key={event.id}
@@ -210,15 +211,17 @@ function AtividadePage(props: ActivityCatalog) {
                               </span>
                             )}
                           </div>
-                          <p className="text-sm break-words">
-                            {eventName(event)}
-                            {cascade && (
-                              <span className="text-tinta-suave">
-                                {' '}
-                                · {cascade}
-                              </span>
-                            )}
-                          </p>
+                          {name !== null && (
+                            <p className="text-sm break-words">
+                              {name}
+                              {cascade && (
+                                <span className="text-tinta-suave">
+                                  {' '}
+                                  · {cascade}
+                                </span>
+                              )}
+                            </p>
+                          )}
                           <ul className="mt-1 flex flex-col gap-0.5 text-sm text-tinta-suave">
                             {eventLines(event, props, now, group.day).map(
                               (line, i) => (

@@ -1,4 +1,4 @@
-// Unidade: o texto da Atividade (frontend/src/activityText.ts, módulo sem import de valor). Os 50 títulos contra as listas da API,
+// Unidade: o texto da Atividade (frontend/src/activityText.ts, módulo sem import de valor). Os 53 títulos contra as listas da API,
 // ação e entidade desconhecidas, nome, cascata, cada campo do "o que mudou", ids pelo catálogo ("(removido)"), nenhum id nem link
 // cru, campo desconhecido só contado, resumo, dia e hora locais, dias juntados entre páginas e os filtros da URL.
 // Sem banco, API, seed nem navegador. Uso (raiz de tests/): node unidade/atividade-texto.mjs
@@ -50,7 +50,7 @@ const ev = (action, before, after, extra = {}) => ({ id: 1, action, entity: acti
 const lines = (e, day = today) => eventLines(e, catalog, now, day)
 const allText = (e, day) => [eventTitle(e), eventName(e), ...lines(e, day)].join('\n')
 
-// Títulos: as 50 ações da API, cada uma com o texto do plano
+// Títulos: as 53 ações da API, cada uma com o texto do plano
 const WANT = {
   'tarefa.criada': 'Tarefa criada', 'tarefa.editada': 'Tarefa editada', 'tarefa.arquivada': 'Tarefa arquivada', 'tarefa.reativada': 'Tarefa reativada',
   'tag.criada': 'Tag criada', 'tag.editada': 'Tag editada', 'tag.arquivada': 'Tag arquivada', 'tag.reativada': 'Tag reativada', 'tag.apagada': 'Tag apagada',
@@ -64,14 +64,17 @@ const WANT = {
   'registro.reaberto': 'Finalização desfeita', 'registro.editado': 'Registro editado', 'registro.treino_salvo': 'Treino salvo',
   'sessao.iniciada': 'Sessão iniciada', 'sessao.pausada': 'Sessão pausada', 'sessao.reaberta': 'Sessão reaberta', 'sessao.editada': 'Horário da sessão editado',
   'sessao.nota_editada': 'Nota da sessão editada', 'sessao.selecoes_editadas': 'Seleções da sessão editadas', 'sessao.excluida': 'Sessão excluída',
+  'acesso.aberto': 'Entrada no app', 'acesso.encerrado': 'Saída do app', 'acesso.recusado': 'Senha errada',
 }
-same('as ações da tela são as 50 da API, na mesma ordem', Object.keys(ACTION_TITLES), ACTIONS)
-same('as entidades da tela são as 10 da API', ENTITIES, API_ENTITIES)
-check('50 títulos', ACTIONS.length === 50 && Object.keys(WANT).length === 50, `${ACTIONS.length}`)
+same('as ações da tela são as 53 da API, na mesma ordem', Object.keys(ACTION_TITLES), ACTIONS)
+same('as entidades da tela são as 11 da API', ENTITIES, API_ENTITIES)
+check('53 títulos', ACTIONS.length === 53 && Object.keys(WANT).length === 53, `${ACTIONS.length}`)
 const wrong = ACTIONS.filter((a) => eventTitle(ev(a, null, { name: 'x' })) !== WANT[a])
 same('cada ação com o título do plano', wrong, [])
 same('ação desconhecida de entidade conhecida', eventTitle(ev('tag.fundida', null, {})), 'Tag: alteração')
-same('entidade desconhecida', eventTitle({ ...ev('acesso.entrou', null, {}), entity: 'acesso' }), 'Alteração')
+same('entidade desconhecida', eventTitle({ ...ev('usuario.entrou', null, {}), entity: 'usuario' }), 'Alteração')
+same('ação desconhecida de acesso', eventTitle(ev('acesso.trancou', null, {})), 'Acesso: alteração')
+same('acesso não tem linha de nome (nem "(sem nome)"), nas 3 ações', ['acesso.aberto', 'acesso.encerrado', 'acesso.recusado'].map((a) => eventName(ev(a, null, { expiresAt: now.toISOString() }))), [null, null, null])
 same('nome de propriedade do Object não vira título', eventTitle({ ...ev('tag.constructor', null, {}), entity: 'constructor' }), 'Alteração')
 
 // A sessão iniciada tem título único, com ou sem registro.iniciado no mesmo pedido ou no anterior (o Iniciar faz dois pedidos)
@@ -184,9 +187,13 @@ same('ação sem tipo: ignorada', readFilters(null, 'tag.criada'), { entity: nul
 same('ação de outro tipo: ignorada', readFilters('obra', 'tag.criada'), { entity: 'obra', action: null })
 same('ação desconhecida do tipo: ignorada', readFilters('tag', 'tag.fundida'), { entity: 'tag', action: null })
 same('tipo e ação válidos', readFilters('sessao', 'sessao.pausada'), { entity: 'sessao', action: 'sessao.pausada' })
+same('tipo Acessos com a ação', readFilters('acesso', 'acesso.recusado'), { entity: 'acesso', action: 'acesso.recusado' })
+same('ações do tipo Acessos', actionOptions('acesso'), [{ value: 'acesso.aberto', label: 'Entrada no app' }, { value: 'acesso.encerrado', label: 'Saída do app' }, { value: 'acesso.recusado', label: 'Senha errada' }])
 same('ações do tipo Obra', actionOptions('obra'), [{ value: 'obra.criada', label: 'Obra criada' }, { value: 'obra.editada', label: 'Obra editada' }, { value: 'obra.apagada', label: 'Obra apagada' }])
 same('vazios', [emptyText({ entity: null, action: null }), emptyText({ entity: 'tag', action: null }), emptyText({ entity: 'tag', action: 'tag.arquivada' })],
   ['Nada registrado ainda.', 'Nenhuma alteração em Tags.', 'Nenhum evento «Tag arquivada».'])
+same('vazios de Acessos', [emptyText({ entity: 'acesso', action: null }), emptyText({ entity: 'acesso', action: 'acesso.recusado' })],
+  ['Nenhum acesso registrado.', 'Nenhum evento «Senha errada».'])
 
 const ok = results.filter(Boolean).length
 console.log(`\n${ok} de ${results.length}`)

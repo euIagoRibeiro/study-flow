@@ -40,6 +40,7 @@ const check = (name, ok, detail = '') => {
 
 // ---- os eventos inventados: ids fora da ordem do tempo de propósito (o cursor só pelo id erraria)
 const u = (n) => `00000000-0000-4000-8a00-${String(n).padStart(12, '0')}`
+const NIL = '00000000-0000-0000-0000-000000000000'
 const R1 = u(101)
 const R2 = u(102)
 const S1 = u(201)
@@ -76,6 +77,9 @@ const EVENTS = [
   // bordas do período
   ev(90, 508, '2025-06-15T00:00:00Z', 'tarefa.criada', u(11), { after: { title: 'teste A', frequency: 'none', active: true } }),
   ev(91, 509, '2025-06-16T00:00:00Z', 'tarefa.arquivada', u(11), { before: { active: true, label: 'teste A' }, after: { active: false, label: 'teste A' } }),
+  // acesso (0019): senhas erradas agregadas e a entrada, no mesmo pedido, com o UUID nulo
+  ev(95, 511, '2025-06-05T09:00:00Z', 'acesso.recusado', NIL, { after: { attempts: 3, firstAt: '2025-06-05T08:51:00.000Z', lastAt: '2025-06-05T08:58:00.000Z', windowMinutes: 10 } }),
+  ev(96, 511, '2025-06-05T09:00:00Z', 'acesso.aberto', NIL, { after: { expiresAt: '2025-07-05T09:00:00.000Z' } }),
   // o mais antigo, com o maior id
   ev(99, 510, '2025-06-01T08:00:00Z', 'registro.criado', R2, { executionId: R2, after: { completedAt: '2025-06-01T08:00:00.000Z', label: 'teste estudar' } }),
 ]
@@ -164,16 +168,17 @@ try {
   const trig = (await setup.query(`SELECT tgenabled FROM pg_trigger WHERE tgname = 'activity_events_fill'`)).rows[0].tgenabled
   check('o gatilho que força a hora voltou a valer depois da carga', trig === 'O', trig)
 
-  // as listas fechadas do activity.js são as das CHECKs da 0018
-  const { ACTIONS, ENTITIES } = await mod('activity.js')
+  // as listas fechadas do activity.js são as das CHECKs da 0018 e da 0019
+  const { ACTIONS, ENTITIES, NO_ENTITY_ID } = await mod('activity.js')
+  check('o id do evento sem entidade no activity.js é o UUID nulo da CHECK', NO_ENTITY_ID === NIL, String(NO_ENTITY_ID))
   const listOf = async (name) => {
     const def = (await setup.query('SELECT pg_get_constraintdef(oid) AS d FROM pg_constraint WHERE conname = $1', [name])).rows[0].d
     return [...def.matchAll(/'([a-z_.]+)'::text/g)].map((m) => m[1]).sort()
   }
   const dbActions = await listOf('activity_events_action_valid')
   const dbEntities = await listOf('activity_events_entity_valid')
-  check('as 50 ações do activity.js são as da CHECK do banco', dbActions.length === 50 && same([...ACTIONS].sort(), dbActions), `${ACTIONS.length} × ${dbActions.length}`)
-  check('as 10 entidades do activity.js são as da CHECK do banco', dbEntities.length === 10 && same([...ENTITIES].sort(), dbEntities), `${ENTITIES.length} × ${dbEntities.length}`)
+  check('as 53 ações do activity.js são as da CHECK do banco', dbActions.length === 53 && same([...ACTIONS].sort(), dbActions), `${ACTIONS.length} × ${dbActions.length}`)
+  check('as 11 entidades do activity.js são as da CHECK do banco', dbEntities.length === 11 && same([...ENTITIES].sort(), dbEntities), `${ENTITIES.length} × ${dbEntities.length}`)
 
   // o backend real, conectado com o papel da API
   process.env.DATABASE_URL = at(TEMP, { options: '-c role=studyflow_api' })
@@ -202,6 +207,8 @@ try {
   check('o Finalizar e a sessão que ele fechou no mesmo pedido', same(ids([groupOf(10) ?? { events: [] }]), [10, 11]))
   check('dois pedidos no mesmo instante: dois grupos', groupOf(60) && groupOf(61) && groupOf(60).key !== groupOf(61).key
     && same(ids([groupOf(61)]), [61, 62]))
+  check('senhas erradas e a entrada no mesmo pedido, com o UUID nulo', same(ids([groupOf(95) ?? { events: [] }]), [95, 96])
+    && groupOf(95).events.every((e) => e.entity === 'acesso' && e.entityId === NIL && e.executionId === null))
   check('o mesmo tx em outro instante: outro grupo', groupOf(70) && groupOf(70).key !== groupOf(40)?.key)
   const orphan = groupOf(20)?.events[0]
   check('evento órfão e sem nome volta como foi gravado', orphan && same(orphan.before, { frequency: 'daily' })
@@ -246,6 +253,8 @@ try {
     ['entidade=tarefa&acao=tarefa.arquivada', (e) => e.action === 'tarefa.arquivada'],
     ['entidade=obra&acao=tag.arquivada', () => false],
     ['acao=opcao.apagada', () => false],
+    ['entidade=acesso', (e) => e.entity === 'acesso'],
+    ['acao=acesso.recusado', (e) => e.action === 'acesso.recusado'],
     [`de=${encodeURIComponent('2025-06-15T00:00:00Z')}&ate=${encodeURIComponent('2025-06-16T00:00:00Z')}`, (e) => e.id === 90],
     [`de=${encodeURIComponent('2025-06-10T23:59:59-03:00')}&ate=${encodeURIComponent('2025-06-11T00:00:01-03:00')}`, (e) => [20, 50].includes(e.id)],
     [`de=${encodeURIComponent('2025-06-10T00:00:00Z')}&ate=${encodeURIComponent('2025-06-15T00:00:00Z')}&entidade=tag`, (e) => e.entity === 'tag'],
